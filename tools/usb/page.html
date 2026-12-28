@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; media-src blob:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer"><title>FTX-1 USB</title>
+<style>
+:root{--ink:#e9e6df;--dim:#9a958a;--amber:#ffa21f;--line:#34322d;--panel:#1a1917;--well:#131211;--red:#ff6a55;--green:#7fd06a;color-scheme:dark}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:#0e0d0c;color:var(--ink);font:15px/1.5 -apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:1180px;margin:0 auto;padding:0 20px 70px}
+h1{font-size:24px;line-height:1.15;margin:0;font-style:italic;font-weight:750;letter-spacing:-.01em;white-space:nowrap}
+h2{font-size:17px;margin:0 0 6px}p{margin:6px 0;max-width:72ch}.dim{color:var(--dim)}
+header{position:sticky;top:0;z-index:5;background:#0e0d0c;border-bottom:1px solid var(--line);margin:0 -20px;padding:14px 20px 0}
+.row{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center}.gap{flex:1}
+section{border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:14px 18px;margin-top:14px}
+button{font:inherit;font-weight:620;color:var(--ink);background:#2b2925;border:0;border-radius:7px;padding:7px 13px;cursor:pointer}
+button.main{color:#1a1204;background:linear-gradient(#ffbb55,#f39410)}button.small{padding:3px 9px;font-size:13px}
+button:disabled{background:#211f1c;color:#6f6a60;cursor:not-allowed}button.on{color:#1a1204;background:var(--amber)}
+#ptt.on{background:var(--red)}
+select,input{font:inherit;color:var(--ink);background:#26241f;border:1px solid #4a463d;border-radius:7px;padding:6px 8px;max-width:100%}
+input[type=range]{padding:0;border:0;background:none;accent-color:var(--amber);width:100%}
+:focus-visible{outline:2px solid var(--amber);outline-offset:1px}
+label.tick{display:flex;gap:8px;align-items:center}input[type=checkbox]{width:17px;height:17px;margin:0;accent-color:var(--amber)}
+#file{width:128px}#port{max-width:230px}
+#pick{position:absolute;opacity:0;width:1px;height:1px}
+nav{display:flex;gap:2px;margin-top:12px}nav button{background:none;border-radius:7px 7px 0 0;color:var(--dim);border-bottom:3px solid transparent;padding:7px 14px}
+nav button[aria-selected=true]{color:var(--ink);border-color:var(--amber)}
+#bar{height:8px;border-radius:4px;background:#2b2925;overflow:hidden;margin-top:8px}#fill{height:100%;width:0;background:var(--amber)}
+#error{border-color:#7a2d22;color:var(--red)}#result,#said{border-color:#37592c}#damage{border-color:#8a5a12}ul{margin:6px 0;padding-left:20px}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%}th{text-align:left;font-weight:600;color:var(--dim);font-size:13px;padding:4px 6px;white-space:nowrap}
+th[data-k]{cursor:pointer}td{padding:2px 4px}tr:hover td{background:#211f1b}#mem input,#mem select{width:100%;padding:4px 6px;background:var(--well);border-color:#2d2b26}
+#mem td:nth-child(2){width:78px}#mem td:nth-child(3){min-width:150px}#mem td:nth-child(4){width:125px}#mem td:nth-child(n+5){min-width:92px}
+#mem input.num{font-variant-numeric:tabular-nums;text-align:right}
+#sets{display:grid;grid-template-columns:210px 1fr;gap:14px;align-items:start}#groups{position:sticky;top:120px;max-height:calc(100vh - 150px);overflow:auto;padding:10px}
+#groups h3{font-size:12px;color:var(--dim);margin:10px 6px 2px;letter-spacing:.03em}#groups h3:first-child{margin-top:0}
+#groups button{display:block;width:100%;text-align:left;background:none;font-weight:450;padding:3px 8px}#groups button[aria-current=true]{background:#2b2925;color:var(--amber)}
+.set{display:grid;grid-template-columns:minmax(150px,1fr) minmax(150px,1fr) 170px;gap:4px 12px;align-items:center;padding:4px 0;border-top:1px solid #262420}.set:first-of-type{border:0}
+.set.own>:first-child{color:var(--amber)}.set input,.set select{width:100%}
+#filterTable td{padding:6px 8px 6px 6px;white-space:nowrap}#filterTable th{white-space:normal;vertical-align:bottom}.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:14px}.two section{margin-top:0}
+.freq{font:italic 650 38px/1.1 -apple-system,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums;background:none;border:0;width:100%;padding:2px 0}
+.ctl{display:grid;grid-template-columns:130px 1fr 46px;gap:10px;align-items:center;min-height:32px}.ctl output{text-align:right;font-variant-numeric:tabular-nums;color:var(--dim)}.ctl select{grid-column:2/4}
+meter{width:100%;height:14px}canvas{width:100%;height:240px;background:#000;border-radius:7px;display:block}
+#log{font:13px/1.5 ui-monospace,Menlo,monospace;background:var(--well);border-radius:7px;padding:10px;height:210px;overflow:auto;white-space:pre-wrap}
+#cmds td:first-child,#cmds td:nth-child(2),#cmds td:nth-child(3){font-family:ui-monospace,Menlo,monospace;white-space:nowrap}#cmds td{vertical-align:top}
+@media(max-width:760px){#sets{grid-template-columns:1fr}#groups{position:static;max-height:220px}.set{grid-template-columns:1fr 1fr}header{position:static}}
+</style></head><body><main>
+<header>
+<div class="row"><h1>FTX-1 USB</h1><span class="gap"></span>
+<select id="port" aria-label="USB port"></select><span class="dim" id="noport">No radio on USB. Connect the cable.</span>
+<button id="read">Read the radio</button>
+<select id="file" aria-label="Open a file"></select><input type="file" id="pick" accept=".ftx1,.csv" tabindex="-1" aria-label="Another file">
+<button id="save">Save a copy</button><button id="undo">Undo</button><button class="main" id="check">Write to the radio</button></div>
+<p class="dim" id="doc"></p>
+<nav role="tablist"><button role="tab" data-tab="memories">Memories</button><button role="tab" data-tab="settings">Settings</button><button role="tab" data-tab="live">Live</button><button role="tab" data-tab="sound">Sound</button><button role="tab" data-tab="commands">Commands</button><button role="tab" data-tab="filters">Filters</button></nav>
+</header>
+
+<section id="work" hidden role="status"><h2 id="step"></h2><div id="bar"><div id="fill"></div></div></section>
+<section id="error" hidden role="alert"></section>
+<section id="plan" hidden><h2 id="planHead"></h2><ul id="planList"></ul><p class="dim" id="kept"></p>
+<div class="row"><button class="main" id="load">Write it</button><button id="cancel">Cancel</button></div></section>
+<section id="result" hidden role="status"></section>
+<section id="said" hidden role="status"><div class="row"><ul id="saidList" style="flex:1"></ul><button class="small" id="saidOk">OK</button></div></section>
+<section id="damage" hidden><h2>This memory is damaged</h2><p id="damageText"></p><div class="row"><button class="main" id="repair">Repair it here</button><span class="dim">Changes the copy on this Mac. The radio changes when you write it.</span></div></section>
+
+<div id="t-memories">
+<section id="empty"><h2>Nothing open</h2><p>Read the radio, or open a backup. Everything you change stays on this Mac until you write it to the radio.</p>
+<p class="dim">Switch the radio off and on before reading: it stores changed settings only when it is switched off.</p></section>
+<section id="memBox"><div class="row"><button class="main small" id="add">Add a channel</button><button class="small" id="up">Move up</button><button class="small" id="down">Move down</button>
+<button class="small" id="close">Close the gaps</button><button class="small" id="remove">Remove</button><span class="dim" id="count"></span><span class="gap"></span><input id="find" type="search" placeholder="Find a channel" aria-label="Find a channel"></div>
+<div class="scroll"><table id="mem"><thead><tr><th><input type="checkbox" id="all" aria-label="Select all"></th><th data-k="n">Channel</th><th data-k="Name">Name</th><th data-k="Frequency">MHz</th><th>Mode</th><th>Shift</th><th>Tone</th><th>CTCSS</th><th>DCS</th></tr></thead><tbody></tbody></table></div>
+<p class="dim">Click a heading to sort the view; "Close the gaps" then numbers channels in that order. P-01L to P-50U are the scan edges. The repeater offset is one per band: Settings, MODE FM.</p></section>
+</div>
+
+<div id="t-settings" hidden><div id="sets" style="margin-top:14px"><section id="groups" style="margin:0"></section><section style="margin:0"><div class="row"><h2 id="groupName" style="margin:0"></h2><span class="gap"></span>
+<label class="tick"><input type="checkbox" id="onlyOwn">Only what I changed from factory</label><input id="findSet" type="search" placeholder="Find a setting" aria-label="Find a setting"></div><div id="list" style="margin-top:8px"></div></section></div></div>
+
+<div id="t-live" hidden><section><div class="row"><button class="main" id="connect">Connect</button><span class="dim" id="liveNote">Moves the radio as you move things here.</span><span class="gap"></span>
+<label class="tick"><input type="checkbox" id="allow">Allow transmitting</label><button id="ptt">Hold to transmit</button></div></section>
+<div id="liveBox" hidden><div class="two" style="margin-top:14px" id="vfos"></div>
+<section><div class="row"><button class="small" data-c="AB;">MAIN to SUB</button><button class="small" data-c="BA;">SUB to MAIN</button><button class="small" data-c="SV;">Swap</button><button class="small" data-c="VM000;">VFO</button><button class="small" data-c="VM011;">Memory</button>
+<button class="small" data-c="CH1;">Channel down</button><button class="small" data-c="CH0;">Channel up</button><button class="small" data-c="BD0;">Band down</button><button class="small" data-c="BU0;">Band up</button><button class="small" data-c="SC01;">Scan</button><button class="small" data-c="SC00;">Stop scan</button></div>
+<div class="two" id="meters" style="margin-top:8px"></div></section>
+<section><div class="two" id="radioBox"></div></section>
+<section><h2>CW memories</h2><div id="keyer"></div><p class="dim">Stored in the radio at once, up to 50 characters.</p></section></div></div>
+
+<div id="t-sound" hidden><section><p>The radio is also a USB sound card: its receiver comes in, and what you play to it can go out on the air.</p>
+<div class="row"><button class="main" id="listen">Listen</button><select id="from" aria-label="Sound from"></select><button id="record">Record</button><label class="row">Volume <input type="range" id="vol" min="0" max="100" value="60" style="width:140px" aria-label="Volume"></label><span class="dim" id="soundNote"></span></div>
+<canvas id="fall" width="1100" height="240" style="margin-top:10px"></canvas><div class="row dim" style="justify-content:space-between"><span>0 Hz</span><span>1 kHz</span><span>2 kHz</span><span>3 kHz</span><span>4 kHz</span></div></section>
+<section><h2>Play a file to the radio</h2><p class="dim">For a voice or digital recording. It goes out on the air only while the radio transmits, with MOD SOURCE at USB or AUTO.</p>
+<div class="row"><input type="file" id="wav" accept="audio/*" aria-label="Sound file"><select id="to" aria-label="Sound to"></select><button id="play">Play</button><span class="dim" id="playNote"></span></div></section></div>
+
+<div id="t-commands" hidden><section><form class="row" id="send"><input id="cmd" placeholder="FA;" aria-label="CAT command" style="font-family:ui-monospace,Menlo,monospace;width:260px" autocomplete="off" spellcheck="false"><button class="main">Send</button><span class="dim">To the radio, as Connect on the Live page uses it.</span></form>
+<div id="log" style="margin-top:10px" role="log"></div></section>
+<section><div class="row"><h2 style="margin:0">Every command</h2><span class="gap"></span><input id="findCmd" type="search" placeholder="Find a command" aria-label="Find a command"></div><div class="scroll"><table id="cmds"><thead><tr><th></th><th>Read</th><th>Set</th><th>What</th></tr></thead><tbody></tbody></table></div></section></div>
+<div id="t-filters" hidden><section><h2>Tunable receive filters</h2>
+<p>Yaesu tunes the VHF and UHF receive filters by a voltage, at three frequencies, and stores the numbers in the radio. This page only reads them.</p>
+<div class="row"><button class="main" id="readFilters">Read the filter numbers</button><span class="dim" id="filterNote"></span></div>
+<div class="scroll" id="filterBox" hidden style="margin-top:10px"><table id="filterTable"><thead><tr><th>Receiver</th><th>Band</th><th>Low</th><th>Middle</th><th>High</th><th>Room above High</th><th>Top reached at</th></tr></thead><tbody></tbody></table>
+<p class="dim">Numbers go from 0 to 255. The voltages are worked out for a 5.0 V supply, not measured. Past the top the filter stays where it is, and stations further up get weaker.</p></div></section></div>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id), T = new URLSearchParams(location.search).get('t');
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+let last = {}, doc = {rev: -1, channels: [], settings: []}, F = null, sort = {k: 'n', up: true}, picked = new Set(), group = null, tab = 'memories', adding = null;
+const url = (path, args = {}) => path + '?' + new URLSearchParams({t: T, ...args});
+const get = path => fetch(url(path)).then(r => r.json());
+const post = (path, args, body) => fetch(url(path, args), {method: 'POST', body}).then(r => r.json());
+const many = (n, one) => n + ' ' + one + (n === 1 ? '' : 's');
+function say(lines, bad) { lines = [].concat(lines || []); $('said').hidden = !lines.length; $('said').style.borderColor = bad ? '#7a2d22' : ''; $('saidList').replaceChildren(...lines.map(t => el('li', {textContent: t}))); if (lines.length) $('said').scrollIntoView({block: 'nearest'}); }
+async function act(path, args, body, quiet) { const r = await post(path, args, body); if (!r.ok) say(r.why[0].toUpperCase() + r.why.slice(1) + (/[.!?]$/.test(r.why) ? '' : '.'), true); else if (!quiet) say(Array.isArray(r.say) ? r.say : null); await poll(); return r; }
+const edit = d => act('/edit', {}, JSON.stringify(d));
+function options(sel, list, keep) { const sig = JSON.stringify(list); if (sel.dataset.sig === sig) return; sel.dataset.sig = sig; sel.replaceChildren(...list.map(([v, t]) => new Option(t, v))); if (list.some(([v]) => v === keep)) sel.value = keep; }
+
+/* ---- the filters' calibration, read only */
+function filters(list) {
+  $('filterBox').hidden = !list; if (!list) return;
+  $('filterTable').tBodies[0].replaceChildren(...list.map(f => el('tr', {}, ...[f.rx, f.band, ...f.points.map(p => [p.n, p.volts.toFixed(2) + ' V at ' + p.mhz.toFixed(0) + ' MHz']),
+    ...(f.good ? [[f.left, f.leftVolts.toFixed(2) + ' V'], 'about ' + f.top + ' MHz'] : ['These numbers do not look like a calibration', ''])].map(t => Array.isArray(t) ? el('td', {}, el('b', {textContent: t[0]}), el('br'), el('span', {className: 'dim', textContent: t[1]})) : el('td', {textContent: t})))));
+}
+
+/* ---- the top: port, files, the job */
+function show(s) {
+  last = s; const free = !s.job, port = s.ports.length > 0;
+  options($('port'), s.ports.map((p, i) => [p, (s.ports.length === 2 ? ['CAT-1', 'CAT-2'][i] + ', ' : '') + p.replace('/dev/cu.', '')]), $('port').value);
+  $('port').hidden = !port; $('noport').hidden = port;
+  options($('file'), [['', 'Open a file'], ['*pick', 'Another file…'], ...s.files.map(f => [f, f])], '');
+  const d = s.doc;
+  $('doc').textContent = d ? (d.radio ? 'Working on ' : 'Working on the file ') + d.name + (d.undo ? ', with ' + many(d.undo, 'change') + ' not yet in the radio' : '') + '.' : 'Nothing open yet.';
+  $('read').disabled = $('connect').disabled = !free || !port; $('file').disabled = !free; $('save').disabled = !free || !d; $('undo').disabled = !free || !d || !d.undo;
+  $('check').disabled = !free || !port || !d || (d.radio && !d.undo); $('load').disabled = !free;
+  $('work').hidden = free; $('step').textContent = s.step || ''; $('fill').style.width = s.all ? 100 * s.done / s.all + '%' : '0';
+  $('error').hidden = !s.error; $('error').textContent = s.error || '';
+  $('readFilters').disabled = !free || !port; $('filterNote').textContent = port ? '' : 'No radio on USB. Connect the cable.'; filters(s.filters);
+  $('damage').hidden = !d || !d.damage || !!s.plan;
+  if (d && d.damage) $('damageText').textContent = 'Found ' + d.damage + ' places where a memory list from the SD card brought meter data into the channel lists. Our firmware put it into the SD file. Repair removes it and the ghost channels it made.';
+  const p = s.plan; $('plan').hidden = !p || !free;
+  if (p) {
+    const lines = [p.added && many(p.added, 'channel') + ' added', p.changed && many(p.changed, 'channel') + ' changed', p.removed && many(p.removed, 'channel') + ' removed', ...p.list, p.named > p.list.length && 'and ' + many(p.named - p.list.length, 'more setting'), p.settings && !p.named && 'Some of the radio\'s other stored state (bands, VFOs)'].filter(Boolean);
+    $('planHead').textContent = p.bytes ? 'Write this to the radio?' : 'Nothing to write: the radio already has all of this.';
+    $('planList').replaceChildren(...[...(p.bytes ? lines.length ? lines : ['Small changes to the channel lists'] : []), ...p.notes].map(t => el('li', {textContent: t})));
+    $('kept').textContent = 'What the radio holds now is kept as "' + p.kept + '".' + (p.bytes ? ' Afterwards you take its power away and back.' : ''); $('load').hidden = !p.bytes;
+  }
+  const r = s.result; $('result').hidden = !r;
+  if (r) $('result').textContent = r.what === 'read' ? 'Read ' + many(r.channels, 'channel') + ' and every setting. A backup is kept as "' + r.name + '".'
+    : 'Written and checked. Now take the radio\'s power away (DC and battery) and put it back: don\'t switch it off with its key, that would write the old memory back over this. Then read it again to check.';
+  const now = ['work', 'error', 'plan', 'result'].find(k => !$(k).hidden); if (now !== show.now) { show.now = now; if (now) scrollTo({top: 0, behavior: 'smooth'}); }
+  liveState(s);
+}
+async function poll() {
+  try { const s = await get('/state'); if (!F) { F = await get('/facts'); facts(); } show(s); if (s.rev !== doc.rev) { doc = await get('/doc'); channels(); settings(); } }
+  catch (e) { if (!(e instanceof TypeError)) throw e; $('error').hidden = false; $('error').textContent = 'This window lost its program. Close it and open FTX-1 USB again.'; }
+}
+const PART = () => last.doc && last.doc.radio ? 'memories,settings' : $('wm') ? ['memories', 'settings'].filter((k, i) => $(['wm', 'ws'][i]).checked).join() : 'memories,settings';
+$('readFilters').onclick = () => act('/filters', {port: $('port').value});
+$('read').onclick = () => { if (last.doc && last.doc.undo && !confirm('Reading replaces the working copy, and its ' + many(last.doc.undo, 'change') + '. Go on?')) return; act('/read', {port: $('port').value}); };
+$('save').onclick = async () => { const r = await act('/save', {}, undefined, true); if (r.ok) say('Saved "' + r.say + '" (.ftx1 and .csv) in ' + last.folder); };
+$('undo').onclick = () => edit({op: 'undo'}); $('repair').onclick = () => edit({op: 'repair'});
+$('check').onclick = () => {
+  if (last.doc.radio) return act('/check', {port: $('port').value, parts: 'memories,settings'});
+  say(null); const a = el('label', {className: 'tick'}, el('input', {type: 'checkbox', id: 'wm', checked: true}), 'Memories'), b = el('label', {className: 'tick'}, el('input', {type: 'checkbox', id: 'ws', checked: true}), 'Settings');
+  const go = el('button', {className: 'main small', textContent: 'Check', onclick: () => { const parts = PART(); if (!parts) return; $('said').hidden = true; act('/check', {port: $('port').value, parts}); }});
+  $('said').hidden = false; $('saidList').replaceChildren(el('li', {}, el('span', {className: 'row'}, 'From this file, write:', a, b, go)));
+};
+$('load').onclick = () => act('/load', {plan: last.plan.id}); $('cancel').onclick = () => act('/forget'); $('saidOk').onclick = () => say(null);
+const opened = async (name, body) => { if (/\.ftx1$/i.test(name) && last.doc && last.doc.undo && !confirm('Opening a backup replaces the working copy, and its ' + many(last.doc.undo, 'change') + '. Go on?')) return; const r = await act('/open', {name}, body); if (r.ok && !(r.say || []).length) say('Opened "' + name + '".'); };
+$('file').onchange = () => { const v = $('file').value; $('file').value = ''; if (v === '*pick') $('pick').click(); else if (v) opened(v); };
+$('pick').onchange = async () => { const f = $('pick').files[0]; $('pick').value = ''; if (f) opened(f.name, await f.arrayBuffer()); };
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => { tab = b.dataset.tab; document.querySelectorAll('nav button').forEach(x => { x.setAttribute('aria-selected', x === b); $('t-' + x.dataset.tab).hidden = x !== b; }); if (tab === 'sound') devices(); });
+document.querySelector('nav button').click();
+
+/* ---- memories */
+const COLS = [['Name', 'text'], ['Frequency', 'text'], ['Mode', 'modes'], ['Duplex', 'shifts'], ['Tone', 'tones'], ['rToneFreq', 'ctcss'], ['DtcsCode', 'dcs']];
+const WORD = {Duplex: {'': 'Simplex', auto: 'Auto', '+': '+', '-': '−'}, Tone: {'': 'Off', Tone: 'ENC', TSQL: 'TSQ', DTCS: 'DCS'}};
+function ordered() {
+  const k = sort.k, v = c => k === 'n' ? c.n : k === 'Frequency' ? +c.Frequency : c[k].toLowerCase(), q = $('find').value.trim().toLowerCase();
+  return doc.channels.filter(c => !q || (c.Location + ' ' + c.Name + ' ' + c.Frequency + ' ' + c.Mode).toLowerCase().includes(q)).sort((a, b) => (v(a) < v(b) ? -1 : v(a) > v(b) ? 1 : a.n - b.n) * (sort.up ? 1 : -1));
+}
+function cell(c, [k, kind]) {
+  let e;
+  if (kind === 'text') { e = el('input', {value: k === 'Frequency' ? c[k].replace(/0{1,3}$/, '') : c[k], className: k === 'Frequency' ? 'num' : '', maxLength: 12}); }
+  else { const list = F[kind]; e = el('select', {}, ...list.map(v => new Option((WORD[k] || {})[v] || v, v))); if (!list.includes(c[k])) e.add(new Option('?', c[k])); e.value = c[k]; if (k === 'rToneFreq') e.disabled = !['Tone', 'TSQL'].includes(c.Tone); if (k === 'DtcsCode') e.disabled = c.Tone !== 'DTCS'; }
+  e.setAttribute('aria-label', k + ', channel ' + c.Location); return e;
+}
+function channels() {
+  const open = !!last.doc, body = $('mem').tBodies[0], rows = new Map([...body.rows].map(r => [r.dataset.n, r]));
+  $('empty').hidden = open; $('memBox').hidden = !open; picked = new Set([...picked].filter(n => doc.channels.some(c => c.n === n)));
+  $('count').textContent = many(doc.channels.length, 'channel');
+  const want = ordered().map(c => {
+    const sig = JSON.stringify(c), old = rows.get(String(c.n)); if (old && old.dataset.sig === sig) return old;
+    const tick = el('input', {type: 'checkbox', checked: picked.has(c.n), onchange: () => { tick.checked ? picked.add(c.n) : picked.delete(c.n); picks(); }}); tick.setAttribute('aria-label', 'Select channel ' + c.Location);
+    const num = el('input', {value: c.Location, className: 'num', onchange: () => edit({op: 'arrange', pairs: [[c.n, parse(num.value)]]}).then(r => r.ok || (num.value = c.Location))}); num.setAttribute('aria-label', 'Number of channel ' + c.Location);
+    const tr = el('tr', {}, el('td', {}, tick), el('td', {}, num), ...COLS.map(col => { const e = cell(c, col); e.onchange = () => { const line = {Frequency: c.Frequency, [col[0]]: e.value}; if (col[0] === 'rToneFreq') line.cToneFreq = e.value; if (col[0] === 'Frequency' && !e.value.trim()) { e.value = c.Frequency; return; } edit({op: 'channel', n: c.Location, line}).then(r => { if (!r.ok) { tr.dataset.sig = ''; channels(); } }); }; return el('td', {}, e); }));
+    tr.dataset.n = c.n; tr.dataset.sig = sig; return tr;
+  });
+  const at = document.activeElement, spot = at && at.closest('#mem tr') ? at.getAttribute('aria-label') : null;
+  body.replaceChildren(...want); if (spot) { const e = body.querySelector('[aria-label="' + CSS.escape(spot) + '"]'); if (e) e.focus(); } picks();
+}
+const parse = t => { t = t.trim().toUpperCase(); const m = /^P-?(\d\d?)([LU])$/.exec(t); return m ? 998 + 2 * m[1] + (m[2] === 'U') : /^\d+$/.test(t) && +t <= 999 ? +t : 0; };
+function picks() { const n = picked.size; $('remove').disabled = $('up').disabled = $('down').disabled = !n; $('remove').textContent = n ? 'Remove ' + n : 'Remove'; $('all').checked = n > 0 && n === doc.channels.length; $('up').disabled ||= sort.k !== 'n' || !sort.up; $('down').disabled ||= sort.k !== 'n' || !sort.up; }
+$('all').onchange = () => { picked = new Set($('all').checked ? ordered().map(c => c.n) : []); document.querySelectorAll('#mem tbody tr').forEach(r => r.querySelector('input').checked = picked.has(+r.dataset.n)); picks(); };
+$('remove').onclick = () => edit({op: 'remove', channels: [...picked]});
+$('add').onclick = async () => { const used = new Set(doc.channels.map(c => c.n)); let n = 1; while (used.has(n)) n++; if (n > 999) return say('All 999 channels are in use.', true); $('find').value = ''; const r = await edit({op: 'channel', new: true, n: String(n), line: {Frequency: '146.520000', Name: '', Mode: 'FM'}}); if (r.ok) { const e = document.querySelector('[aria-label="Name, channel ' + n + '"]'); if (e) { e.focus(); e.scrollIntoView({block: 'center'}); } } };
+function shift(dir) {                                             /* each picked block trades places with its neighbour */
+  const list = doc.channels.map(c => c.n).sort((a, b) => a - b), at = list.map(n => picked.has(n)), order = list.slice();
+  const step = dir < 0 ? [...list.keys()] : [...list.keys()].reverse();
+  for (const i of step) { const j = i + dir; if (at[i] && j >= 0 && j < list.length && !at[j]) { [order[i], order[j]] = [order[j], order[i]]; [at[i], at[j]] = [at[j], at[i]]; } }
+  const pairs = order.map((n, i) => [n, list[i]]).filter(([a, b]) => a !== b); if (!pairs.length) return;
+  const to = new Map(pairs); picked = new Set([...picked].map(n => to.get(n) || n)); document.querySelectorAll('#mem tbody tr').forEach(r => r.dataset.sig = ''); edit({op: 'arrange', pairs});
+}
+$('up').onclick = () => shift(-1); $('down').onclick = () => shift(1);
+$('close').onclick = () => { if ($('find').value) return say('Clear the search first: this numbers all channels.', true); const list = ordered().filter(c => c.n <= 999), pairs = list.map((c, i) => [c.n, i + 1]).filter(([a, b]) => a !== b); sort = {k: 'n', up: true}; picked.clear(); if (pairs.length) edit({op: 'arrange', pairs}); else channels(); };
+document.querySelectorAll('th[data-k]').forEach(h => h.onclick = () => { sort = {k: h.dataset.k, up: sort.k === h.dataset.k ? !sort.up : true}; channels(); }); $('find').oninput = channels;
+
+/* ---- settings */
+function facts() {
+  const box = $('groups'); let menu = null;
+  for (const i of F.items) { i.where = i.menu + '/' + i.group; }
+  for (const m of [...new Set(F.items.map(i => i.menu))]) { box.append(el('h3', {textContent: m})); for (const g of [...new Set(F.items.filter(i => i.menu === m).map(i => i.group))]) { const b = el('button', {textContent: g, onclick: () => { group = m + '/' + g; $('findSet').value = ''; settings(); }}); b.dataset.g = m + '/' + g; box.append(b); } }
+  group = F.items[0].where;
+  $('cmds').tBodies[0].append(...F.commands.map(([c, r, s, w]) => el('tr', {}, el('td', {textContent: c}), el('td', {}, r ? el('button', {className: 'small', textContent: r, onclick: () => send(r)}) : ''), el('td', {textContent: s}), el('td', {textContent: w}))));
+  $('findCmd').oninput = () => { const q = $('findCmd').value.toLowerCase(); for (const r of $('cmds').tBodies[0].rows) r.hidden = !r.textContent.toLowerCase().includes(q); };
+  build();
+}
+function settings() {
+  if (!F) return; const q = $('findSet').value.trim().toLowerCase(), own = $('onlyOwn').checked, all = q || own, v = doc.settings, has = v.length > 0;
+  const mine = i => i.kind === 'pick' ? v[F.items.indexOf(i)] !== i.factory : false;
+  document.querySelectorAll('#groups button').forEach(b => b.setAttribute('aria-current', !all && b.dataset.g === group)); $('groupName').textContent = all ? 'Found' : group.split('/')[1];
+  if (!has) return $('list').replaceChildren(el('p', {className: 'dim', textContent: 'Read the radio or open a backup to see its settings.'}));
+  const at = document.activeElement && document.activeElement.dataset.id, list = F.items.map((i, id) => [i, id]).filter(([i]) => (all || i.where === group) && (!q || (i.name + ' ' + i.where).toLowerCase().includes(q)) && (!own || mine(i)));
+  $('list').replaceChildren(...list.map(([i, id]) => {
+    let e; const val = v[id];
+    if (i.kind === 'pick') { e = el('select', {}, ...F.lists[i.list].map((t, k) => new Option(t, k + i.first))); if (val === null) e.add(new Option('?', ''), 0); e.value = val === null ? '' : val; }
+    else e = el('input', {value: val, maxLength: i.kind === 'text' ? i.size : 12, placeholder: {hz: 'MHz', lat: 'Degrees, north +', lon: 'Degrees, east +'}[i.kind] || ''});
+    e.dataset.id = id; e.setAttribute('aria-label', i.name); e.onchange = () => edit({op: 'setting', id, value: i.kind === 'pick' ? +e.value : e.value}).then(r => r.ok || settings());
+    const fact = i.kind === 'pick' && mine(i) ? el('button', {className: 'small', textContent: 'Factory: ' + F.lists[i.list][i.factory - i.first], onclick: () => edit({op: 'setting', id, factory: true})}) : el('span', {className: 'dim', textContent: i.ex ? 'EX' + i.ex : ''});
+    return el('div', {className: 'set' + (mine(i) ? ' own' : '')}, el('span', {}, i.name, all ? el('div', {className: 'dim', textContent: i.group}) : ''), e, fact);
+  }), list.length ? '' : el('p', {className: 'dim', textContent: 'Nothing here.'}));
+  if (at) { const e = $('list').querySelector('[data-id="' + at + '"]'); if (e) e.focus(); }
+}
+$('findSet').oninput = $('onlyOwn').onchange = settings;
+
+/* ---- live */
+const ctl = []; let busy = false;
+const talk = async (cmds, loud) => { const r = await post('/cat', {}, JSON.stringify(cmds)); if (!r.ok) { if (loud !== false) say(r.why[0].toUpperCase() + r.why.slice(1), true); return null; } return r.say; };
+function control([name, read, ...how], vfo) {
+  read = read.replace('v', vfo); const row = el('div', {className: 'ctl'}, el('span', {textContent: name})), o = {read: read + ';', wide: 0}; let e;
+  if (how.length === 1) { e = el('select', {}, ...Object.entries(how[0]).map(([v, t]) => new Option(t, v))); o.put = a => { if (read === 'GT' + vfo && a > '4') a = '4'; if (a in how[0]) e.value = a; }; e.onchange = () => set(o, e.value); row.append(e); }
+  else { const out = el('output'); e = el('input', {type: 'range', min: how[0], max: how[1]}); o.put = a => { o.wide = a.length; e.value = +a; out.textContent = +a; }; e.oninput = () => { out.textContent = e.value; clearTimeout(o.wait); o.wait = setTimeout(() => set(o, e.value.padStart(o.wide || 3, '0')), 60); }; row.append(e, out); }
+  o.e = e; e.setAttribute('aria-label', name + (vfo === undefined ? '' : vfo ? ', SUB' : ', MAIN')); ctl.push(o); return row;
+}
+const set = async (o, v) => { o.till = Date.now() + 1500; await talk([o.read.slice(0, -1) + v + ';']); };
+const VFO = [], METER = {};
+function build() {
+  for (const v of [0, 1]) {
+    const f = el('input', {className: 'freq', inputMode: 'decimal'}), m = el('select', {}, ...Object.entries(F.catmodes).map(([k, t]) => new Option(t, k))), s = el('meter', {min: 0, max: 255}); f.setAttribute('aria-label', ['MAIN', 'SUB'][v] + ' frequency in MHz'); m.setAttribute('aria-label', 'Mode'); s.setAttribute('aria-label', 'S meter');
+    const tune = hz => { const c = 'FA FB'.split(' ')[v]; if (hz >= 30000 && hz <= 470000000) { VFO[v].till = Date.now() + 800; VFO[v].hz = hz; f.value = mhz(hz); talk([c + String(hz).padStart(9, '0') + ';']); } };
+    f.onchange = () => { tune(Math.round(parseFloat(f.value.replace(/^(\d+\.\d{3})\./, '$1')) * 1e6)); f.blur(); }; f.onkeydown = e => { if (e.key === 'Enter') f.blur(); };
+    f.onwheel = e => { if (document.activeElement !== f) return; e.preventDefault(); tune(VFO[v].hz + (e.deltaY < 0 ? 1 : -1) * (e.shiftKey ? 1000 : 100)); };
+    m.onchange = () => { VFO[v].till = Date.now() + 1000; talk(['MD' + v + m.value + ';']); }; const h = el('h2', {textContent: ['MAIN', 'SUB'][v]}); VFO.push({f, m, s, h});
+    $('vfos').append(el('section', {}, el('div', {className: 'row'}, h, el('span', {className: 'gap'}), m), f, s, ...F.receiver.map(c => control(c, v))));
+  }
+  const half = Math.ceil(F.radio.length / 2); for (const part of [F.radio.slice(0, half), F.radio.slice(half)]) $('radioBox').append(el('div', {}, ...part.map(c => control(c)), part[0] === F.radio[0] ? power() : ''));
+  for (const [n, t] of [[5, 'PO'], [6, 'SWR'], [4, 'ALC'], [3, 'COMP'], [7, 'Id'], [8, 'Vd']]) { const e = el('meter', {min: 0, max: 255}); e.setAttribute('aria-label', t); METER[n] = e; $('meters').append(el('div', {className: 'ctl'}, el('span', {textContent: t}), e)); }
+  for (let n = 1; n <= 5; n++) { const e = el('input', {maxLength: 50}); e.setAttribute('aria-label', 'CW memory ' + n); e.onchange = async () => { const t = e.value.toUpperCase().replace(/[^A-Z0-9 ,.?'!/():=+\-"@#{}]/g, ''); e.value = t; await talk(['KM' + n + t + ';']); }; e.id = 'km' + n; $('keyer').append(el('div', {className: 'ctl'}, el('span', {textContent: 'Memory ' + n}), e)); }
+}
+function power() { const row = el('div', {className: 'ctl'}, el('span', {textContent: 'RF power, W'})), e = el('input', {type: 'range', min: 5, max: 100}), out = el('output'), o = {read: 'PC;', e, put: a => { o.head = a[0]; const top = a[0] === '2' ? 100 : 10; e.max = top; e.min = a[0] === '2' ? 5 : 1; e.value = parseFloat(a.slice(1)); out.textContent = parseFloat(a.slice(1)); }}; e.setAttribute('aria-label', 'RF power'); e.oninput = () => { out.textContent = e.value; clearTimeout(o.wait); o.till = Date.now() + 1500; o.wait = setTimeout(() => talk(['PC' + o.head + e.value.padStart(3, '0') + ';']), 80); }; ctl.push(o); row.append(e, out); return row; }
+const mhz = hz => (hz / 1e6).toFixed(6).replace(/(\d{3})(\d{3})$/, '$1.$2');
+function liveState(s) { const on = !!s.live; $('connect').textContent = on ? 'Disconnect' : 'Connect'; $('liveBox').hidden = !on; $('allow').disabled = !on; $('allow').checked = s.transmit; $('ptt').disabled = !s.transmit; if (on && !liveState.was) { for (let n = 1; n <= 5; n++) talk(['KM' + n + ';'], false).then(a => { if (a && a[0]) $('km' + n).value = a[0].slice(3); }); for (const o of ctl) o.till = 0; } liveState.was = on; }
+$('connect').onclick = () => last.live ? act('/hangup') : act('/live', {port: $('port').value});
+$('allow').onchange = () => act('/transmit', {on: $('allow').checked ? 1 : 0});
+let key = null; const stop = () => { if (!key) return; clearInterval(key); key = null; $('ptt').classList.remove('on'); talk(['TX0;']); };
+const start = e => { if (key || $('ptt').disabled || (e.key && e.key !== ' ')) return; e.preventDefault(); $('ptt').classList.add('on'); talk(['TX1;']); key = setInterval(() => talk(['TX1;']), 400); };
+$('ptt').onpointerdown = e => { $('ptt').setPointerCapture(e.pointerId); start(e); }; $('ptt').onkeydown = start; for (const n of ['pointerup', 'pointercancel', 'keyup', 'blur']) $('ptt').addEventListener(n, stop); addEventListener('blur', stop);
+document.querySelectorAll('[data-c]').forEach(b => b.onclick = () => talk([b.dataset.c]));
+let turn = 0;
+async function beat() {                                           /* the dials often, the rest in turns */
+  if (!last.live || tab !== 'live' || document.hidden || busy) return; busy = true;
+  try {
+    const tx = turn % 3 === 0 ? ['RM3;', 'RM4;', 'RM5;', 'RM6;', 'RM7;', 'RM8;'] : [], some = ctl.slice(turn * 4 % ctl.length).slice(0, 4); turn++;
+    const ask = ['IF;', 'OI;', 'SM0;', 'SM1;', ...tx, ...some.map(o => o.read)], a = await talk(ask, false); if (!a) return;
+    for (const v of [0, 1]) { const o = VFO[v]; if (a[2 + v]) o.s.value = +a[2 + v].slice(3); if (Date.now() < (o.till || 0) || !a[v] || a[v].length < 24) continue; o.hz = +a[v].slice(7, 16); if (document.activeElement !== o.f) o.f.value = mhz(o.hz); if (document.activeElement !== o.m) o.m.value = a[v][23]; const ch = a[v].slice(2, 7); o.h.textContent = ['MAIN', 'SUB'][v] + (+ch ? ', channel ' + +ch : ''); }
+    tx.forEach((c, i) => { const g = a[4 + i]; if (g) METER[c[2]].value = +g.slice(3, 6); });
+    some.forEach((o, i) => { const g = a[4 + tx.length + i]; if (g && Date.now() > (o.till || 0)) o.put(g.slice(o.read.length - 1)); });
+  } finally { busy = false; }
+}
+setInterval(beat, 150);
+
+/* ---- commands */
+async function send(c) {
+  c = c.trim(); if (!c) return; if (!c.endsWith(';')) c += ';'; if (!last.live) { const r = await act('/live', {port: $('port').value}); if (!r.ok) return; }
+  const r = await post('/cat', {}, JSON.stringify([c])), a = r.ok ? r.say[0] : null; $('log').append(c + '   ' + (!r.ok ? r.why : a === '?' ? 'refused (?;)' : a ? a + ';' : 'sent') + '\n'); $('log').scrollTop = 1e9;
+}
+const sent = []; let back = 0; $('send').onsubmit = e => { e.preventDefault(); sent.push($('cmd').value); back = sent.length; send($('cmd').value); $('cmd').select(); };
+$('cmd').onkeydown = e => { if (e.key === 'ArrowUp' && back > 0) { $('cmd').value = sent[--back]; e.preventDefault(); } else if (e.key === 'ArrowDown' && back < sent.length) $('cmd').value = sent[++back] || ''; };
+
+/* ---- sound */
+let ac = null, src = null, gain, ana, tap, tape = null, media = null;
+async function devices() {
+  if (!navigator.mediaDevices) return $('soundNote').textContent = 'This browser gives pages no sound input.';
+  const all = await navigator.mediaDevices.enumerateDevices(), list = k => all.filter(d => d.kind === k && d.deviceId).map(d => [d.deviceId, d.label || 'Sound device']), like = l => (l.find(([, t]) => /usb audio/i.test(t)) || [''])[0];
+  const i = list('audioinput'), o = list('audiooutput'); options($('from'), i.length ? i : [['', 'Press Listen, then choose']], $('from').value || like(i)); options($('to'), o.length ? o : [['', 'This browser can\'t choose an output']], $('to').value || like(o)); if (!devices.done && like(i)) { $('from').value = like(i); devices.done = true; } if (!devices.out && like(o)) { $('to').value = like(o); devices.out = true; }
+}
+function hush() { if (tape) finish(); if (media) media.getTracks().forEach(t => t.stop()); if (src) src.disconnect(); src = media = null; $('listen').textContent = 'Listen'; $('record').disabled = true; $('soundNote').textContent = ''; }
+async function listen() {
+  const id = $('from').value, raw = {echoCancellation: false, noiseSuppression: false, autoGainControl: false}; ac ||= new AudioContext(); await ac.resume();
+  try { media = await navigator.mediaDevices.getUserMedia({audio: id ? {deviceId: {exact: id}, ...raw} : raw}); } catch (e) { $('soundNote').textContent = e.name === 'NotAllowedError' ? 'The browser was not allowed to use sound input.' : 'No sound input: ' + e.message; return; }
+  await devices(); const now = media.getAudioTracks()[0].getSettings().deviceId; if (!id && $('from').value && $('from').value !== now) { media.getTracks().forEach(t => t.stop()); return listen(); }
+  src = ac.createMediaStreamSource(media); if (!gain) { gain = ac.createGain(); ana = ac.createAnalyser(); ana.fftSize = 4096; ana.smoothingTimeConstant = .3; gain.connect(ac.destination); tap = ac.createScriptProcessor(4096, 1, 1); tap.onaudioprocess = e => { if (tape) tape.push(e.inputBuffer.getChannelData(0).slice()); }; tap.connect(ac.destination); }
+  $('vol').oninput(); src.connect(gain); src.connect(ana); src.connect(tap); $('listen').textContent = 'Stop'; $('record').disabled = false; draw();
+}
+$('vol').oninput = () => { if (gain) gain.gain.value = ($('vol').value / 100) ** 2 * 2; };
+$('listen').onclick = () => src ? hush() : listen(); $('from').onchange = () => { if (src) { hush(); listen(); } }; $('record').disabled = true;
+function draw() { if (!src) return; const c = $('fall'), g = c.getContext('2d'), d = new Uint8Array(ana.frequencyBinCount); ana.getByteFrequencyData(d); g.drawImage(c, 0, 1); const line = g.createImageData(c.width, 1), top = 4000 / (ac.sampleRate / 2) * d.length; for (let x = 0; x < c.width; x++) { const v = d[Math.floor(x / c.width * top)]; line.data.set([Math.min(255, v * 2), Math.max(0, v * 1.5 - 120), Math.max(0, v * 2 - 400), 255], x * 4); } g.putImageData(line, 0, 0); requestAnimationFrame(draw); }
+async function finish() {
+  const parts = tape, n = parts.reduce((a, p) => a + p.length, 0); tape = null; $('record').textContent = 'Record'; $('record').classList.remove('on'); if (!n) return;
+  const b = new DataView(new ArrayBuffer(44 + 2 * n)), t = (o, s) => [...s].forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0))), w = (o, v) => b.setUint32(o, v, true); t(0, 'RIFF'); w(4, 36 + 2 * n); t(8, 'WAVEfmt '); w(16, 16); b.setUint16(20, 1, true); b.setUint16(22, 1, true); w(24, ac.sampleRate); w(28, ac.sampleRate * 2); b.setUint16(32, 2, true); b.setUint16(34, 16, true); t(36, 'data'); w(40, 2 * n);
+  let o = 44; for (const p of parts) for (const v of p) { b.setInt16(o, Math.max(-1, Math.min(1, v)) * 32767, true); o += 2; } const r = await post('/sound', {}, b.buffer); $('soundNote').textContent = r.ok ? 'Recorded "' + r.say + '".' : r.why;
+}
+$('record').onclick = () => { if (tape) return finish(); tape = []; $('record').textContent = 'Stop recording'; $('record').classList.add('on'); $('soundNote').textContent = ''; setTimeout(() => { if (tape) finish(); }, 10 * 60 * 1000); };
+let player = null; $('play').onclick = async () => { if (player) { player.pause(); player = null; $('play').textContent = 'Play'; return; } const f = $('wav').files[0]; if (!f) return $('playNote').textContent = 'Choose a file first.'; player = new Audio(URL.createObjectURL(f)); try { if (!player.setSinkId || !$('to').value) throw new Error('This browser can\'t play to a chosen device. Choose the radio as the Mac\'s sound output instead, or use Chrome.'); await player.setSinkId($('to').value); await player.play(); $('play').textContent = 'Stop'; $('playNote').textContent = ''; player.onended = () => { player = null; $('play').textContent = 'Play'; }; } catch (e) { player = null; $('playNote').textContent = e.message; } };
+
+addEventListener('pagehide', () => { stop(); navigator.sendBeacon(url('/bye')); });
+addEventListener('beforeunload', e => { if (last.doc && last.doc.undo) e.preventDefault(); });
+(async () => { for (;;) { await poll(); await new Promise(r => setTimeout(r, last.job ? 300 : 1500)); } })();
+</script></body></html>

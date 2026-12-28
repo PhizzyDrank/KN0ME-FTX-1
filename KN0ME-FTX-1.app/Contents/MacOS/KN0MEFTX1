@@ -1,0 +1,44 @@
+#!/bin/bash
+# KN0ME-FTX-1 launcher: starts the emulated FTX-1 and opens its window.
+# Closing the window (or its Quit button) stops the emulator again.
+APP="$(cd "$(dirname "$0")/../.." && pwd)"
+ROOT="$(dirname "$APP")"                                   # app sits in the project folder…
+[ -f "$ROOT/emulator/webui.py" ] || ROOT="$HOME/Documents/KN0ME-FTX-1"   # …or anywhere else
+PORT=8073
+URL="http://localhost:$PORT"
+# Not in the project: macOS can refuse this script writes in Documents, and then nothing starts
+mkdir -p "$HOME/Library/Logs/KN0ME-FTX-1"; LOG="$HOME/Library/Logs/KN0ME-FTX-1/app.log"
+
+alert() { osascript -e "display alert \"KN0ME-FTX-1\" message \"$1\"" >/dev/null 2>&1; }
+
+open_window() {
+  # A browser "app" window (no tabs or address bar) when a Chromium browser exists, else the default browser.
+  for b in "Google Chrome" "Brave Browser" "Microsoft Edge" "Chromium" "Arc"; do
+    if [ -d "/Applications/$b.app" ] || [ -d "$HOME/Applications/$b.app" ]; then
+      open -na "$b" --args --app="$URL" --window-size=860,700 && return
+    fi
+  done
+  open "$URL"
+}
+
+up() { curl -s -o /dev/null --max-time 1 "$URL/status"; }
+
+if up; then open_window; exit 0; fi                        # already running: just show it
+if [ ! -f "$ROOT/emulator/webui.py" ]; then
+  alert "Can't find the project. Keep this app inside the KN0ME-FTX-1 folder (or keep the folder at ~/Documents/KN0ME-FTX-1)."; exit 1
+fi
+if [ ! -x "$ROOT/.venv/bin/python" ]; then
+  alert "The Python environment is missing. Run setup.sh in the KN0ME-FTX-1 folder once."; exit 1
+fi
+
+cd "$ROOT" || exit 1
+echo "=== $(date) ===" >> "$LOG"
+# the KN0ME build once tools/kn0me_build.py has made one, else SQ9PD as published
+FW=--sq9pd
+[ -f "$ROOT/build/display_kn0me.bin" ] && [ -f "$ROOT/build/main_kn0me.bin" ] && FW=--kn0me
+"$ROOT/.venv/bin/python" emulator/webui.py $FW --app >> "$LOG" 2>&1 &
+PID=$!
+for _ in $(seq 1 100); do up && break; kill -0 $PID 2>/dev/null || break; sleep 0.1; done
+if ! up; then alert "The emulator didn't start. Details: ~/Library/Logs/KN0ME-FTX-1/app.log"; exit 1; fi
+open_window
+wait $PID

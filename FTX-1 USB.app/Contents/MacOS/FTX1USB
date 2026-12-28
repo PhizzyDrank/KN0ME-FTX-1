@@ -1,0 +1,20 @@
+#!/bin/bash
+# FTX-1 USB: memories, settings, live control and sound of the radio over USB (tools/usb).
+# The program behind the window stops by itself a few minutes after the window is closed.
+ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"             # the app sits in the project folder…
+[ -f "$ROOT/tools/usb/app.py" ] || ROOT="$HOME/Documents/KN0ME-FTX-1"   # …or anywhere else
+mkdir -p "$HOME/Library/Logs/KN0ME-FTX-1"; LOG="$HOME/Library/Logs/KN0ME-FTX-1/memories.log"
+alert() { osascript -e "display alert \"FTX-1 USB\" message \"$1\"" >/dev/null 2>&1; exit 1; }
+[ -f "$ROOT/tools/usb/app.py" ] || alert "Can't find the project. Keep this app inside the KN0ME-FTX-1 folder."
+[ -x "$ROOT/.venv/bin/python" ] || alert "The Python environment is missing. Run setup.sh in the project folder once."
+cd "$ROOT" || exit 1
+: > "$LOG"
+"$ROOT/.venv/bin/python" -u tools/usb/app.py >> "$LOG" 2>&1 &
+PID=$!
+for _ in $(seq 1 100); do URL="$(grep -m1 '^http' "$LOG")"; [ -n "$URL" ] && break; kill -0 $PID 2>/dev/null || break; sleep 0.1; done
+[ -n "$URL" ] || alert "It didn't start. Details: ~/Library/Logs/KN0ME-FTX-1/memories.log"
+for b in "Google Chrome" "Brave Browser" "Microsoft Edge" "Chromium"; do
+  if [ -d "/Applications/$b.app" ]; then open -na "$b" --args --app="$URL" --window-size=820,900; wait $PID; exit 0; fi
+done
+open "$URL"
+wait $PID

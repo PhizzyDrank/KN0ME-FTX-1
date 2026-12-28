@@ -1,0 +1,18 @@
+.venv
+__pycache__/
+*.so
+*.dylib
+*.o
+.DS_Store
+# yours, Yaesu's and SQ9PD's: never in here
+/firmware
+/upstream
+# made by the build
+/build
+/logs
+/backups
+/patches/kn0me/display/*.json
+/patches/kn0me/main/
+/emulator/snaps
+/emulator/state
+/emulator/tests/out
