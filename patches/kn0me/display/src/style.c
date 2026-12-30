@@ -45,8 +45,10 @@ void chaotic_send_raw(int press, int widget, int r2);
 extern u8 chaotic_dv_look;                       /* panel.inc */
 int chaotic_dv_widget(int id);
 void chaotic_dv_next(void);
+int chaotic_dv_code(void);                       /* what to tell MAIN after a hold */
 void chaotic_fl_lift(void);                      /* func_list.c */
-static u8 loaded, pending_save, dv_on, dv_new, main_said;
+static u8 loaded, pending_save, dv_on, dv_new, main_said, pmg_said;
+extern u8 chaotic_pmg_meters;
 static u32 dv_t;                                 /* the panel is held: its next step */
 #define REPORTED (*(volatile const u8 *)0x607C078Cu) /* 0x232E0's own: MAIN has a press whose release has not gone */
 #define W_LOOK 0x14C5                            /* to MAIN: the look, 0-3 as SETUP names them; the picture 0-2, 4 on */
@@ -107,12 +109,16 @@ void chaotic_style_sync(void)
     if (METER_BLOCK() && (FRAME(0x85) | 0x40) != main_said) {      /* SETUP's METER LOOK and C4FM PICTURE: MAIN keeps them (make_main_boxes.py, LOOKS) */
         int v = main_said = FRAME(0x85) | 0x40, k = v & 3;         /* bit 6 is AMMETER's (rd_status.c), always 1 here: the first one is always new */
         if (v & 0x80) {
-            chaotic_dv_look = v >> 4 & 3;
+            if (v & 0x30) chaotic_dv_look = (u8)((v >> 4 & 3) - 1);      /* 0: DV METER off */
             chaotic_meter_style = k > 0;
             chaotic_look = (u8)(k == 3 ? 4 : k == 2);
             save_soon();
         } else if (PEN_DOWN || REPORTED) main_said = 0;      /* a finger on something: MAIN would lose its lift (one report at a time). Next tick */
         else tell_look();                              /* nothing chosen yet: the look of an older build stays */
+    }
+    if (pmg_said != chaotic_pmg_meters) {                /* LOOK turned on the PMG page, which has no meter block: its own bits (make_main_pmg.py) */
+        int k = pmg_said = chaotic_pmg_meters;
+        if (FRAME(0) == 4) { chaotic_meter_style = k > 0; chaotic_look = (u8)(k == 5 ? 4 : k == 4); save_soon(); }
     }
     if (mt_on && (mt_report || mt_tx)) {
         if (!mt_long && TICK - mt_t0 >= LONG_TICKS) {    /* long press: step now, not at lift-off */
@@ -162,7 +168,7 @@ int chaotic_send_filter(int press, int id, int r2)
 {
     if (chaotic_fl_send(press, id, r2)) return 1;
     if (!press && dv_new && !mt_on) {                              /* after the lift: MAIN takes one touch at a time */
-        dv_new = 0; chaotic_send_raw(0, id, r2); tell(4 + chaotic_dv_look); return 1;
+        dv_new = 0; chaotic_send_raw(0, id, r2); tell(chaotic_dv_code()); return 1;
     }
     dv_on = (u8)(press && chaotic_dv_widget(id)); dv_t = TICK + LONG_TICKS;      /* only timed, MAIN hears it too: a tap there closes the BAND window */
     if (!mt_on || !IS_METER(id))

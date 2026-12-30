@@ -55,7 +55,7 @@ __attribute__((optimize("Os"))) void freq_tag(const u8 *tag, u32 slot, u32 code,
 
     int bx, by, bw, bh;
     int t = w >= 300 ? 20 : 12;              /* trial size, small enough that 13 letters fit the area: measured, then scaled */
-    draw_text(fb, g, n, t, t, 0xFFFF, 0, x + 2, y + 2, 1, 0, 1);
+    draw_text(fb, g, n, t, t, 0xFFFF | LIT_C, LIT_C, x + 2, y + 2, 1, 0, 1);
     int seen = ink(fb, x, y, w, h, &bx, &by, &bw, &bh);
     wipe(fb, x, y, w, h);
     if (!seen) return;
@@ -68,7 +68,7 @@ __attribute__((optimize("Os"))) void freq_tag(const u8 *tag, u32 slot, u32 code,
     if (s < 12) s = 12;
     int tw = gw + bw * s / t, th = bh * s / t, x0 = x + (w - tw) / 2, y0 = y + (h - th) / 2;
     if (gw) TAG_GLYPH(fb, gl, x0, y + (h - TAG_ROWS) / 2);
-    draw_text(fb, g, n, s, s, 0xFFFF, 0, x0 + gw - dx * s / t, y0 - dy * s / t, 1, 0, 1);
+    draw_text(fb, g, n, s, s, 0xFFFF | LIT_C, LIT_C, x0 + gw - dx * s / t, y0 - dy * s / t, 1, 0, 1);
 
     /* the engine drew white over black: green is the cover.  Tint it as freq_digit tints the digits */
     u32 c = freq_tint(code & 7);
@@ -81,7 +81,7 @@ __attribute__((optimize("Os"))) void freq_tag(const u8 *tag, u32 slot, u32 code,
             u32 v = (p[i] >> 5 & 63) >> 1;
             if (!v) { p[i] = 0; continue; }
 #define PART(q) ((q) * v * 2115 >> 16)                          /* / 31 */
-            p[i] = v >= 31 ? (u16)k : (u16)(PART(R) << 11 | PART(G) << 5 | PART(B));
+            p[i] = STYLED ? (u16)LT->mixc(LT->page(by + r), k, (int)v) : v >= 31 ? (u16)k : (u16)(PART(R) << 11 | PART(G) << 5 | PART(B));
         }
     }
 }
@@ -105,7 +105,7 @@ __attribute__((section(".shared"))) u8 tagged[12];
 /* in place of the painter's name compare (0x3F93C: new, old, 26): new and old
  * are its copies of the name; 8 bytes below the new one are the new digits,
  * 0x40 above the old one the old digits.  Not 0: draw the small spot again. */
-int freq_name_cmp(const u8 *now, const u8 *before, u32 len, u32 code, u32 slot)
+__attribute__((section(".tiles.text"), noinline)) int freq_name_cmp(const u8 *now, const u8 *before, u32 len, u32 code, u32 slot)
 {
     int differ = 0;
     for (u32 i = 0; i < len; i++) differ |= now[i] != before[i];

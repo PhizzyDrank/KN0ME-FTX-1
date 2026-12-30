@@ -1,7 +1,7 @@
 /* BAND screen: a second line under each key, the band in metres.
  * Called from chaotic_cb_key, after the stock painter has drawn its 15 keys and we drew CB.
  * The stock labels are moved up by the build (0x3BC98: +0x10 -> +RD_LABEL_DY). */
-#include "stock.h"
+#include "light.h"
 #include "fm_box_sprites.h"
 
 extern const u16 chaotic_band_keys[17][5];
@@ -21,9 +21,9 @@ void chaotic_rd_band_sublabels(u16 *fb)
     for (int i = 0; i < 16; i++) {
         int x = chaotic_band_keys[i][0], y = chaotic_band_keys[i][1];
         u16 bg = fb[(y + 38) * SCREEN_W + x + 8];                 /* the key's own colour there */
-        int lit = bg == lit_px;                                   /* the lit key's own pixel there: the current band */
+        int lit = bg == (LIGHT ? lt_litkey(38, s->h) : lit_px);                                   /* the lit key's own pixel there: the current band */
         u16 g[8]; int n = 0;
         for (const char *s = SUB[i]; *s && n < 8; s++) g[n++] = (u8)*s;
-        draw_text(fb, g, n, 17, 17, lit ? chaotic_lamp()[28] : 0x9CF3, bg, x + 0x37, y + 30, 0, 0, 1);
+        draw_text(fb, g, n, 17, 17, lit ? LIGHT ? 0xFFFF | LIT_C : chaotic_lamp()[28] : 0x9CF3, bg | (STYLED ? LIT_C : 0), x + 0x37, y + 30, 0, 0, 1);
     }
 }

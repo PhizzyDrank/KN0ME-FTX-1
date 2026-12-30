@@ -16,7 +16,7 @@
  * Taps (chaotic_fl_touch, from the touch-down entry; chaotic_fl_send, from the report to MAIN): a row or key reports
  * its function's widget (Yaesu's table by id, 0xD97B4) at touch-down and again as the release at lift; a tab sends
  * its own widget, 0x10EA + page: MAIN goes straight there (was: the page cell's, one page on, as often as it took).  Nothing of a touch reaches Yaesu's grid code. */
-#include "stock.h"
+#include "light.h"
 #include "func_list.h"
 
 #define RGB(r, g, b) ((u16)(((r) >> 3) << 11 | ((g) >> 2) << 5 | (b) >> 3))
@@ -40,7 +40,7 @@ typedef void (*painter_t)(const u8 *nf, const u8 *of, int full);
 #define TAB_WIDGET  0x10EA                /* + page: MAIN goes to that page at once (make_main_custom.py TTAP); + 4: CW */
 #define FL_SIZE     21
 #define EW(e) FL_W[(e)->wi]
-#define EH(e) FL_H[(e)->kind]
+#define EH(e) ((e)->id == 0x96 && (e)->kind == FL_ROW ? 198 : FL_H[(e)->kind])      /* LOOK: three rows */
 #define EY(e) (2 * (e)->y2)
 #define F(nf, k)    ((nf)[1 + (k)])
 #define CELL_ID(nf, c)   F(nf, 0x13E + 14 * (c))
@@ -116,6 +116,9 @@ static void mic_frame(u16 *fb, int on)
     mic_text(fb, "HIGH", 4, MIC_X + 2 * MIC_N - 2, BAR_Y + 31, HEAD_C, 4);
 }
 
+static u8 fl_lay;                         /* the layout under the list as last drawn */
+static u8 fl_redo; static u32 fl_redo_at;   /* the layout changed under the list: Yaesu draws his meters after it, so once more */
+static void fl_redraw(void);
 /* every UI tick, from Yaesu's filter boxes' call below */
 static void mic_tick(void)
 {
@@ -130,7 +133,7 @@ static void mic_tick(void)
         if (h < 0) h = 0;
         volatile u32 *d = (volatile u32 *)(fb + (MIC_Y + MIC_H - 1 - was) * SCREEN_W + MIC_X + 2 * i);
         for (int r = was; r < h; r++, d -= SCREEN_W / 2) *d = MIC_FALL[(MIC_H - 1 - r) * 24 / MIC_H] * 0x10001u;
-        for (int r = was; r > h; r--) { d += SCREEN_W / 2; *d = BG * 0x10001u; }
+        for (int r = was; r > h; r--) { d += SCREEN_W / 2; *d = (STYLED ? LT->page(MIC_Y + MIC_H - r) : BG) * 0x10001u; }
         mic_h[i] = (u8)h;
     }
     int hi = 0, lo = 255, n = BAR_N;
@@ -163,17 +166,19 @@ static int ink_end(u16 *fb, int y0, int y1, int x0, int x1, u16 bg)
 static void tab(u16 *fb, const struct fl_e *e, int on)
 {
     u16 s[12]; int n = utf(s, FL_NAMES + e->name, 12);
-    fill_rect(fb, on ? TAB_ON : TAB_BG, EY(e), e->x + 1, EW(e) - 2, EH(e));
-    draw_text(fb, s, n, 22, 22, on ? NAME_C : HEAD_C, on ? TAB_ON : TAB_BG, e->x + EW(e) / 2, EY(e) + (EH(e) - 22) / 2, 0, 0, 1);
-    if (on) fill_rect(fb, chaotic_amber, EY(e) + EH(e) - 3, e->x + 12, EW(e) - 24, 3);
+    u32 full = on && lt_glow() ? lt_litkey(24, 48) | LIT_C : 0;
+    fill_rect(fb, full ? full : on ? TAB_ON : TAB_BG, EY(e), e->x + 1, EW(e) - 2, EH(e));
+    draw_text(fb, s, n, 22, 22, full ? 0xFFFF | LIT_C : on ? NAME_C : HEAD_C, full ? full : on ? TAB_ON : TAB_BG, e->x + EW(e) / 2, EY(e) + (EH(e) - 22) / 2, 0, 0, 1);
+    if (on && !full) fill_rect(fb, chaotic_amber, EY(e) + EH(e) - 3, e->x + 12, EW(e) - 24, 3);
 }
 
+#define HEAD_DY 5                          /* nearer the keys it names than the row above */
 static void head(u16 *fb, const struct fl_e *e)
 {
     u16 s[16]; int n = utf(s, FL_NAMES + e->name, 16);
-    draw_text(fb, s, n, 15, 15, HEAD_C, BG, e->x + 8, EY(e) + 1, 1, 0, 1);
-    int end = ink_end(fb, EY(e), EY(e) + EH(e), e->x + 8, e->x + EW(e) - 8, BG);
-    fill_rect(fb, RULE, EY(e) + EH(e) / 2, end + 6, e->x + EW(e) - 8 - end - 6, 1);
+    draw_text(fb, s, n, 15, 15, HEAD_C, BG, e->x + 8, EY(e) + 1 + HEAD_DY, 1, 0, 1);
+    int end = ink_end(fb, EY(e) + HEAD_DY, EY(e) + EH(e), e->x + 8, e->x + EW(e) - 8, BG);
+    fill_rect(fb, RULE, EY(e) + EH(e) / 2 + HEAD_DY, end + 6, e->x + EW(e) - 8 - end - 6, 1);
 }
 
 /* a value's 12 letters, without the spaces around them */
@@ -198,10 +203,12 @@ static u8 fl_bcn;                         /* the APRS beacon in the frame shown:
 /* the open row: 40 % of T-COLOR over the row's grey at the top, 20 % at the bottom, dithered, a light top edge.
  * In words of two pixels (the framebuffer is strongly ordered); drawn when it opens and at each step of the knob, no oftener than a plain row */
 #define FIVE static __attribute__((noinline, section(".text5.fl")))        /* .more5 (payload.ld) */
-FIVE u16 shade(int k, int t)                      /* k of 256 of T-COLOR; t: the dither's threshold, 0-15 */
+FIVE u32 shade(int k, int t)                      /* k of 256 of T-COLOR; t: the dither's threshold, 0-15 */
 {
-    int c = chaotic_amber, r = (22 << 8) + ((c >> 11) * 255 / 31 - 22) * k, g = (22 << 8) + ((c >> 5 & 63) * 255 / 63 - 22) * k, b = (25 << 8) + ((c & 31) * 255 / 31 - 25) * k;
-    return (u16)((r + (t << 7)) >> 11 << 11 | (g + (t << 6)) >> 10 << 5 | (b + (t << 7)) >> 11);
+    if (LIGHT) return lt_litkey(k > 102 ? 0 : (102 - k) * 47 / 51, 48) | LIT_C;
+    lrgb o = STYLED ? LT->s->key[8] : (lrgb){22, 22, 25};
+    int c = chaotic_amber, r = (o.r << 8) + ((c >> 11) * 255 / 31 - o.r) * k, g = (o.g << 8) + ((c >> 5 & 63) * 255 / 63 - o.g) * k, b = (o.b << 8) + ((c & 31) * 255 / 31 - o.b) * k;
+    return (STYLED ? LIT_C : 0) | (u16)((r + (t << 7)) >> 11 << 11 | (g + (t << 6)) >> 10 << 5 | (b + (t << 7)) >> 11);
 }
 #define GLOW_AT(y, h) (102 - 51 * (y) / (h))
 FIVE void glow(u16 *fb, int x, int y, int w, int h)              /* x and w even */
@@ -209,25 +216,26 @@ FIVE void glow(u16 *fb, int x, int y, int w, int h)              /* x and w even
     static const u8 bayer[16] __attribute__((section(".rodata5.fl"))) = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
     for (int i = 0; i < h; i++) {
         const u8 *b = bayer + (i & 3) * 4; int k = i ? GLOW_AT(i, h) : 192;
-        u32 a = shade(k, b[0]) | (u32)shade(k, b[1]) << 16, c = shade(k, b[2]) | (u32)shade(k, b[3]) << 16, *p = (u32 *)(fb + (y + i) * SCREEN_W + x);
+        u32 a = (u16)shade(k, b[0]) | shade(k, b[1]) << 16, c = (u16)shade(k, b[2]) | shade(k, b[3]) << 16, *p = (u32 *)(fb + (y + i) * SCREEN_W + x);
         for (int j = 0; j < w / 2; j++) *p++ = j & 1 ? c : a;
     }
 }
 FIVE void arrow(u16 *fb, int x, int y, int way)                  /* 7 x 13, its point at x */
 {
-    for (int i = 0; i < 7; i++) fill_rect(fb, chaotic_amber, y - i, x + way * i, 1, 2 * i + 1);
+    for (int i = 0; i < 7; i++) fill_rect(fb, LIGHT ? 0xFFFF | LIT_C : chaotic_amber, y - i, x + way * i, 1, 2 * i + 1);
 }
 
 /* draw_text never reads the screen: it mixes a letter's edges with the background it is told (0x238F0). Told black here until 26k, the lit row's letters
  * had dark, ragged edges on the radio */
-static void row(u16 *fb, const struct fl_e *e, const u8 *v, int st, int size)
+static void plain_row(u16 *fb, const struct fl_e *e, const u8 *v, int st, int size)
 {
     int grey = st & 1, sel = st & 2, ed = st & 4;             /* ed: its value is open, the knob turns it (glow, above) */
-    u16 bg = sel ? ROW_SEL : ROW_BG, nm[20], val[12];
+    int full = sel && lt_glow();               /* a style that fills the picked key */
+    u32 bg = full ? lt_litkey(24, 48) | LIT_C : sel ? ROW_SEL : ROW_BG; u16 nm[20], val[12];
     int nn = utf(nm, FL_NAMES + e->name, 20), nv = value(v, val);
     int x = e->x + 2, w = EW(e) - 4, y = EY(e) + 3, h = EH(e) - 6, end = x + w - 10;
     int off = nv == 3 && val[0] == 'O' && val[1] == 'F' && val[2] == 'F';
-    u16 vc = ed ? ROW_INK : grey ? DIM_C : off ? OFF_C : chaotic_amber, nc = ed ? ROW_INK : grey ? DIM_C : NAME_C;
+    u32 INK = ROW_INK | (STYLED ? LIT_C : 0), vc = ed || full ? INK : grey ? DIM_C : off ? OFF_C : chaotic_amber, nc = ed || full ? INK : grey ? DIM_C : NAME_C;
     static const u16 chev = 0x203A;
     int ic = chaotic_row_icon(e->id, e->id == 0x83 ? fl_bcn : nv ? val[0] : 0);      /* its indicator on the main screen */
     int g = e->id == 0x9F && nv && val[0] <= '9' ? nv > 1 ? val[0] * 10 + val[1] - 11 * '0' : val[0] - '0' : 0;     /* GLYPH: MAIN sends its number, the row has its name and the glyph itself */
@@ -240,11 +248,11 @@ static void row(u16 *fb, const struct fl_e *e, const u8 *v, int st, int size)
     for (int sz = size; ; sz -= 2) {              /* a value too long for its line: smaller, the last resort */
         fill_rect(fb, bg, y, x, w, h);
         if (ed && !nv) glow(fb, x, y, w, h);
-        if (sel) fill_rect(fb, chaotic_amber, y, x, 4, h);
-        if (park) { chaotic_park(fb, park, x + w - 40, y + (h - 38) / 2, 2, ed ? ROW_INK : park == 1 ? OFF_C : chaotic_amber); break; }
+        if (sel && !full) fill_rect(fb, chaotic_amber, y, x, 4, h);
+        if (park) { chaotic_park(fb, park, x + w - 40, y + (h - 38) / 2, 2, ed || full ? INK : park == 1 ? OFF_C : chaotic_amber); break; }
         if (!nv) { if (!grey) draw_text(fb, &chev, 1, size, size, HEAD_C, bg, x + w - 10, y + (h - size) / 2, 4, 0, 1); break; }
         draw_text(fb, val, nv, sz, sz, vc, bg, x + 10, y + VAL_DY + (size - sz) / 2, 1, 0, 1);
-        int to = ink_end(fb, y + VAL_DY, y + h - 2, x + 10, x + w, bg);
+        int to = ink_end(fb, y + VAL_DY, y + h - 2, x + 10, x + w, (u16)lt_s(bg));
         if (sz > 14 && to > end) continue;
         if (ed) {                                 /* measured on the plain row; now for good, between two arrows where there is room for them */
             int in = to + 14 + 14 <= end ? 14 : 0;
@@ -256,9 +264,13 @@ static void row(u16 *fb, const struct fl_e *e, const u8 *v, int st, int size)
     }
     if (ed) bg = shade(GLOW_AT(NAME_DY + 8, h), 8);
     draw_text(fb, nm, nn, size, size, nc, bg, x + 10, nv || ic >= 0 ? y + NAME_DY : y + (h - size) / 2, 1, 0, 1);
-    if (ic >= 0) chaotic_icon(fb, ic, nv ? end + 6 : x + 10, y + h / 2 + 6, ed || grey ? nc : off || (e->id == 0x83 && !fl_bcn) ? OFF_C : NAME_C);      /* BEACON has no value to say OFF */
-    if (g) chaotic_glyph_c(fb, g, x + w - 10, y + (h - 38) / 2, 2, ed ? ROW_INK : 0xFFFF);
+    if (ic >= 0) chaotic_icon(fb, ic, nv ? end + 6 : x + 10, y + h / 2 + 6, ed || full || grey ? nc : off || (e->id == 0x83 && !fl_bcn) ? OFF_C : NAME_C);      /* BEACON has no value to say OFF */
+    if (g) chaotic_glyph_c(fb, g, x + w - 10, y + (h - 38) / 2, 2, ed || full ? INK : 0xFFFF);
 }
+
+#include "row_names.h"
+#include "look_page.inc"
+static void row(u16 *fb, const struct fl_e *e, const u8 *v, int st, int size) { if (e->id == FL_LOOK) lk_row(fb, e, v, st); else plain_row(fb, e, v, st, size); }
 
 FIVE void key(u16 *fb, const struct fl_e *e, int st)      /* .more5 (payload.ld) */
 {
@@ -268,7 +280,7 @@ FIVE void key(u16 *fb, const struct fl_e *e, int st)      /* .more5 (payload.ld)
         u16 c = RGB(60 + ((24 - 60) * k >> 8), 62 + ((24 - 62) * k >> 8), 67 + ((28 - 67) * k >> 8));
         if (i == 0) c = RGB(92, 96, 106);
         if (i == h - 1) c = RGB(4, 4, 6);
-        fill_rect(fb, c, y + i, x + (i == 0 || i == h - 1), w - 2 * (i == 0 || i == h - 1), 1);
+        fill_rect(fb, STYLED ? (i == h - 1 ? lt_s(0x0821) : lt_key(i, h)) | LIT_C : c, y + i, x + (i == 0 || i == h - 1), w - 2 * (i == 0 || i == h - 1), 1);
     }
     if (st & 2) for (int t = 0; t < 2; t++) {     /* the knob's key: an amber frame */
         fill_rect(fb, chaotic_amber, y + t, x, w, 1); fill_rect(fb, chaotic_amber, y + h - 1 - t, x, w, 1);
@@ -303,16 +315,22 @@ static int fits(const u8 *nf, int page)
 typedef void (*home_t)(const u8 *nf);
 #define stock_home ((home_t)IMG(0x3C6F4))
 static u8 fl_full;                         /* our list covers the home screen */
-int chaotic_fl_covers(void) { return fl_full; }
+int chaotic_fl_covers(void)
+{
+    if (fl_full && !pk_on && FRAME(0) != fl_lay && (MIRROR[0] == 0x37 || MIRROR[0] == 0x31)) fl_lay = FRAME(0), fl_redo = 1, fl_redo_at = TICK;   /* Yaesu does not call FUNC's painter for it */
+    if (fl_full && fl_tab >= 0 && !pk_on && ((MIRROR[0] == 0x31 && !fl_on) || (fl_redo && (int)(TICK - fl_redo_at) >= 3))) fl_redraw();
+    if (fl_full && MIRROR[0] == 0x37 && LP_ON(MIRROR) && (!lp_on || lp_tint != chaotic_tints || (fl_redo && (int)(TICK - fl_redo_at) >= 3))) fl_redo = 0, lp_paint((const u8 *)MIRROR, 1);      /* another style, T-COLOR or layout: all of it again */
+    return fl_full;
+}
 
 void chaotic_pmg_home(const u8 *nf);         /* pmg.c */
 void chaotic_home_paint(const u8 *nf)
 {
     chaotic_pmg_home(nf);
-    if (nf[0] == 0x37 && PICKER(nf)) { fl_full = 1; return; }
+    if (nf[0] == 0x37 && (PICKER(nf) || LP_ON(nf))) { fl_full = 1; return; }
     if (nf[0] == 0x37 && fits(nf, F(nf, 0x13A) & 3)) { fl_full = 1; return; }
     if (nf[0] == 0x39 && fl_full) { fl_on = 0; fl_tab = -1; return; }     /* MESSAGE MEMORY stands on the list: still nothing of home; the list again after it */
-    if (fl_full) { fl_full = 0; fl_on = 0; fl_tab = -1; pk_on = 0; }      /* FUNC closed without Yaesu's clear (another screen): as it did */
+    if (fl_full) { fl_full = 0; fl_on = 0; fl_tab = -1; pk_on = 0; lp_on = 0; }      /* FUNC closed without Yaesu's clear (another screen): as it did */
     stock_home(nf);
 }
 
@@ -350,17 +368,23 @@ void chaotic_shift_sq(void) { }
 /* When FUNC closes Yaesu clears his grid's area (y 146 on, 0x4260C) and then paints the home screen whole, header and frequencies
  * too, before his home painter runs.  After our list it clears from the top bar down: nothing of the list is left, and the clear's
  * hook marks the meters for a full drawing (icom_meters.c) */
+extern u8 chaotic_restyled; void chaotic_light_changed(void);
+void chaotic_fl_again(void) { if (fl_full) chaotic_restyled = 1; fl_on = 0; lp_on = 0; }
 void chaotic_func_clear(u16 *fb, int y, int x, int w, int h)
 {
-    if (fl_full) { y = pk_on ? 30 : FL_TOP; x = 0; w = SCREEN_W; h = 480 - y; fl_full = 0; fl_on = 0; fl_tab = -1; pk_on = 0; }
+    int again = chaotic_restyled; chaotic_restyled = 0;
+    if (fl_full) { y = pk_on || lp_on ? 30 : FL_TOP; x = 0; w = SCREEN_W; h = 480 - y; fl_full = 0; fl_on = 0; fl_tab = -1; pk_on = 0; lp_on = 0; }
     ((void (*)(u16 *, int, int, int, int))IMG(0x62504))(fb, y, x, w, h);
+    if (again) chaotic_light_changed();
 }
 
 /* SQ9PD's VFO painter (0x2C6BDC, from Yaesu's dispatcher at 0x4263C, every frame but 0x3A): frequencies, tags, the TX colour.  Not while
  * the list covers them: the dial turned or MOX keyed under it would paint through.  The frame that closes FUNC clears first (above) and
  * then paints them whole */
+void chaotic_style_take(const u8 *nf);                 /* custom.c */
 void chaotic_vfo_paint(int a, int b, int c, int d)
 {
+    chaotic_style_take((const u8 *)a);
     if (fl_full) {
         if (((const u8 *)a)[0] != 0x20) return;                  /* FUNC, or a banner or Yaesu's BAND / MODE over the list */
         chaotic_func_clear(fb_from_handle(METER_FB_HANDLE), 146, 0, SCREEN_W, 334);   /* home without Yaesu's clear (stacked): ours */
@@ -368,35 +392,42 @@ void chaotic_vfo_paint(int a, int b, int c, int d)
     ((f4_t)IMG(0x2C6BDC))(a, b, c, d);
 }
 
+static void ground(u16 *fb, int t)
+{
+    fill_rect(fb, BG, FL_TOP, 0, SCREEN_W, 480 - FL_TOP);
+    for (int i = 0; i < 32; i++) seen[i].st = 0xFF;
+    for (int i = FL_START[0]; i < FL_START[FL_NT]; i++)
+        if (FL_E[i].kind == FL_TAB) tab(fb, &FL_E[i], FL_E[i].id == t);
+    for (int i = FL_START[t]; i < FL_START[t + 1]; i++)
+        if (FL_E[i].kind == FL_HEAD) head(fb, &FL_E[i]);
+    fl_tab = (s8)t; fl_on = 1; mic_on = 0;
+}
 /* from 0x428A4, in place of Yaesu's painter */
 void chaotic_func_list(const u8 *nf, const u8 *of, int full)
 {
     int page = F(nf, 0x13A) & 3;
-    if (PICKER(nf)) { chaotic_pk_paint(nf, full || !pk_on); pk_on = 1; fl_on = 0; fl_tab = -1; return; }
+    if (PICKER(nf)) { chaotic_pk_paint(nf, full || !pk_on); pk_on = 1; fl_on = 0; fl_tab = -1; lp_on = 0; return; }
     pk_on = 0;
+    if (LP_ON(nf)) { fl_on = 0; fl_tab = -1; lp_paint(nf, full || !lp_on); return; }
+    if (lp_on) { lp_on = 0; fill_rect(fb_from_handle(METER_FB_HANDLE), BG, 30, 0, SCREEN_W, 2); }
+    int look = lk_take(nf);
     if (!fits(nf, page)) {
         fl_on = 0; fl_tab = -1;
         stock_painter(nf, of, full);
         return;
     }
     u16 *fb = fb_from_handle(METER_FB_HANDLE);
-    int t = tab_of(nf), all = full || bcn_of(nf) != fl_bcn || !fl_on || t != fl_tab, cur = F(nf, 0x13B) - 1;
+    int t = tab_of(nf), all = full || bcn_of(nf) != fl_bcn || !fl_on || t != fl_tab || F(nf, 0) != fl_lay, cur = F(nf, 0x13B) - 1;
     fl_bcn = (u8)bcn_of(nf);
-    if (all) {
-        fill_rect(fb, BG, FL_TOP, 0, SCREEN_W, 480 - FL_TOP);
-        for (int i = 0; i < 32; i++) seen[i].st = 0xFF;
-        for (int i = FL_START[0]; i < FL_START[FL_NT]; i++)
-            if (FL_E[i].kind == FL_TAB) tab(fb, &FL_E[i], FL_E[i].id == t);
-        for (int i = FL_START[t]; i < FL_START[t + 1]; i++)
-            if (FL_E[i].kind == FL_HEAD) head(fb, &FL_E[i]);
-        fl_tab = (s8)t; fl_on = 1; mic_on = 0;
-    }
+    if (F(nf, 0) != fl_lay) fl_redo = 1, fl_redo_at = TICK;
+    fl_lay = F(nf, 0);
+    if (all) ground(fb, t);
     for (int i = FL_START[t], j = 0; i < FL_START[t + 1] && j < 32; i++) {
         const struct fl_e *e = &FL_E[i];
         if (e->kind != FL_ROW && e->kind != FL_KEY) continue;
         int c = cell_of(nf, e->id);
         const u8 *v = &nf[1 + 0x13F + 14 * c];
-        int st = (CELL_GREY(nf, c) ? 1 : 0) | (c == cur ? 2 : 0), same = seen[j].st == st;
+        int st = (CELL_GREY(nf, c) ? 1 : 0) | (c == cur ? 2 : 0), same = seen[j].st == st && !(look && e->id == FL_LOOK);
         for (int k = 0; k < 12 && same; k++) same = seen[j].v[k] == v[k];
         live[j] = CELL_ID(nf, c);
         if (!same) {
@@ -417,17 +448,18 @@ static u8 fl_edit;                        /* the box MAIN has open is shown in i
 void chaotic_banner(const u8 *nf)
 {
     int id = F(nf, 0x13B), at = -1, j = 0;
+    if (fl_full && !fl_on && fl_tab >= 0 && !pk_on) fl_redraw();              /* another style came with this frame: the list first */
     if (fl_full && fl_on)
         for (int i = FL_START[fl_tab]; i < FL_START[fl_tab + 1] && j < 32; i++)
             if (FL_E[i].kind == FL_ROW || FL_E[i].kind == FL_KEY) { if (FL_E[i].kind == FL_ROW && live[j] == id) at = j; j++; }
     fl_edit = at >= 0;
     if (!fl_edit) { ((void (*)(const u8 *))IMG(0x397B0))(nf); return; }
     u16 *fb = fb_from_handle(METER_FB_HANDLE);
-    j = 0;
+    int look = lk_take(nf); j = 0;
     for (int i = FL_START[fl_tab]; i < FL_START[fl_tab + 1] && j < 32; i++) {
         const struct fl_e *e = &FL_E[i];
         if (e->kind != FL_ROW && e->kind != FL_KEY) continue;
-        int st = (seen[j].st & 1) | (j == at ? 6 : 0), same = seen[j].st == st;
+        int st = (seen[j].st & 1) | (j == at ? 6 : 0), same = seen[j].st == st && !(look && e->id == FL_LOOK);
         if (j == at) {
             const u8 *v = &nf[1 + 0x13C];
             int a = 0, hz = 0;
@@ -443,6 +475,22 @@ void chaotic_banner(const u8 *nf)
     }
 }
 
+/* the list again, whole, from what its rows said last: another style while a row is open, another layout under it */
+/* the value box on the home screen: Yaesu paints it only for a new value, TINT's page changes under it */
+void chaotic_box_again(void) { if (!fl_full && MIRROR[0] == 0x31) ((void (*)(const u8 *))IMG(0x397B0))((const u8 *)MIRROR); }
+static void fl_redraw(void)
+{
+    u16 *fb = fb_from_handle(METER_FB_HANDLE);
+    u8 st[32]; for (int i = 0; i < 32; i++) st[i] = seen[i].st;
+    ground(fb, fl_tab); fl_redo = 0;
+    for (int i = FL_START[fl_tab], j = 0; i < FL_START[fl_tab + 1] && j < 32; i++) {
+        const struct fl_e *e = &FL_E[i];
+        if (e->kind != FL_ROW && e->kind != FL_KEY) continue;
+        if (st[j] != 0xFF) { seen[j].st = st[j]; if (e->kind == FL_ROW) row(fb, e, seen[j].v, st[j], FL_SIZE); else key(fb, e, st[j]); }
+        j++;
+    }
+}
+
 /* ---- taps */
 static int shown(void) { return fl_on && fl_tab >= 0 && (MIRROR[0] == 0x31 ? fl_edit : MIRROR[0] == 0x37 && (FRAME(0x13A) & 3) == FL_PAGE[fl_tab]); }
 
@@ -450,6 +498,7 @@ static int shown(void) { return fl_on && fl_tab >= 0 && (MIRROR[0] == 0x31 ? fl_
 int chaotic_fl_touch(int x, int y)
 {
     if (fl_full && pk_on && MIRROR[0] == 0x37) { chaotic_pk_touch(x, y); return 1; }
+    if (fl_full && lp_on && MIRROR[0] == 0x37) { lp_touch(x, y); return 1; }
     if (!shown() || y < FL_TOP) return 0;
     for (int i = FL_START[0]; i < FL_START[FL_NT]; i++) {
         const struct fl_e *e = &FL_E[i];

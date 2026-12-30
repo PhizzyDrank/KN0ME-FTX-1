@@ -26,6 +26,7 @@ MORE = {'.more1': (0x2CB6A0, 0x2CF800),        # erased in V5's tail; scope.c's 
         '.more2': (0x2AF300, 0x2B1000),        # erased, between the D-COLOR tables and the caption row's letters (060)
         '.more4': (0x2C9370, 0x2C99F8),        # erased, between two of SQ9PD's functions; nothing refers to it
         '.more5': (0x12C658, 0x12F148),        # not erased: the pixels of FUNC's old PAGE tile, shown by nobody (redesign_finish.py, SAME)
+        '.light': (0x1F46E0, 0x2106A0),       # not erased: the pixels of Yaesu's D-COLOR tiles, shown by nobody (light.c)
         '.more3': (0xD2BB0, 0xD8DF0)}          # not erased: Yaesu's logo, 25 KB of runs and pixels, his start-up and saver draw ours now (splash.c)
 HOOK = 0x61B64
 HOOK_OLD = bytes.fromhex('f84f2de9' '0060a0e1')     # push {r3-r11,lr}; mov r6, r0
@@ -154,9 +155,9 @@ def main():
         data = (OUT / (sec[1:] + '.bin')).read_bytes() if (OUT / (sec[1:] + '.bin')).exists() else b''
         vma = [int(l.split()[3], 16) for l in sh(CC + 'objdump', '-h', str(elf)).splitlines() if len(l.split()) > 3 and l.split()[1] == sec]
         assert not data or vma == [BASE + at], f'{sec}: linked at {vma}, written at 0x{BASE + at:X}'     # an alignment can move it
-        if sec in ('.more3', '.more5'):
+        if sec in ('.more3', '.more5', '.light'):
             if sec == '.more3': assert struct.unpack_from('<HHIII', img, 0xD8E88) == (486, 56, 353, BASE + 0xD2BAA, BASE + 0xD312E), 'the logo is not there'
-            else: assert struct.unpack_from('<HHIII', img, 0xD97A4) == (110, 50, 5, BASE + 0x12C656, BASE + 0x12C66A), 'the PAGE tile is not there'
+            elif sec == '.more5': assert struct.unpack_from('<HHIII', img, 0xD97A4) == (110, 50, 5, BASE + 0x12C656, BASE + 0x12C66A), 'the PAGE tile is not there'
             assert at + len(data) <= end, f'{sec}: no room'
             spots.append(['0x%X' % at, img[at:end].hex(), data.hex() + 'ff' * (end - at - len(data))])
         else:

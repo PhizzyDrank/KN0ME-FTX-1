@@ -3,7 +3,7 @@
  * the radio paints there (the emulator does not feed it). Our response curve covered the spectrum in SSB/AM, and
  * the FM window's TONE / SHIFT words sat under it; both are gone. Called from chaotic_bands every UI tick while
  * the caption row is shown. */
-#include "stock.h"
+#include "light.h"
 
 #define VAL  0xFFFF
 static struct { u32 key; short y; } ft;
@@ -40,7 +40,7 @@ static int hz(u16 *g, int n, int v)              /* 500 Hz, 2.4 kHz, 16 kHz */
 extern u16 chaotic_amber;         /* T-COLOR (custom.c) */
 #define AMB     (chaotic_amber == 0xFC00 ? 0xFCA5 : chaotic_amber)    /* the soft keys' amber */
 #define RGB(r, g, b) ((u16)(((r) >> 3) << 11 | ((g) >> 2) << 5 | (b) >> 3))
-#define HD_LIT  RGB(92, 96, 106)   /* the face's top highlight row */
+#define HD_LIT  (STYLED ? HD_LIT_L : RGB(92, 96, 106))   /* the face's top highlight row */
 static struct { short px, py; u16 was; u8 on, shw, lost; u16 *fb; int w, sh; } hd;   /* lost: cut by a clear of Yaesu's */
 
 static const cov_glyph_t *cg(char c)
@@ -63,6 +63,7 @@ static u16 blend(u16 b, u16 c, int a)
 static void cov_text(u16 *fb, int x, int y, const char *s, u16 c, int mark)
 {
     int pen = x;
+    c = (u16)(y < 24 ? lt_ib(c) : lt_i(c));
     for (; *s; s++) {
         const cov_glyph_t *g = cg(*s);
         if (!g) { pen += COV_SPACE; continue; }
@@ -71,7 +72,7 @@ static void cov_text(u16 *fb, int x, int y, const char *s, u16 c, int mark)
                 int a = COV_LEVEL(g->at + r * g->w + i), gx = pen + g->xoff + i;
                 if (!a) continue;
                 u16 *p = fb + (y + r) * SCREEN_W + gx;
-                *p = blend(*p, c, a);
+                *p = blend((u16)lt_bg(*p, y + r), c, a);
                 if (a == 15 && mark) { hd.px = (short)gx; hd.py = (short)(y + r); hd.was = *p; }
             }
         pen += g->adv;
@@ -93,8 +94,9 @@ void chaotic_key_seam(u16 *fb, int x0, int y, int w)
         int k = i * 256 / (HD_H - 1), in = (i == 0 || i == HD_H - 1) ? 2 : (i == 1 || i == HD_H - 2) ? 1 : 0;
         u16 c = RGB(56 - (38 * k >> 8), 58 - (39 * k >> 8), 65 - (43 * k >> 8));
         if (i == 1) c = HD_LIT;
+        else if (STYLED) c = (u16)lt_key(i, HD_H);
         for (int j = 0; j < in; j++) fb[(y + i) * SCREEN_W + x0 + j] = 0;      /* a wider one may have stood there */
-        fill_rect(fb, c, y + i, x0 + in, w - 1 - in, 1);
+        fill_rect(fb, c | (STYLED ? LIT_C : 0), y + i, x0 + in, w - 1 - in, 1);
     }
     fill_rect(fb, 0x0821, y, x0 + w - 1, 1, HD_H);
 }
@@ -204,9 +206,12 @@ void chaotic_rd_width_tick(void)
     chaotic_strip_tick(fb, FRAME(0));
     if (!SINGLE() || fb[(HD_Y + 1) * SCREEN_W + HD_X1 + 10] != HD_LIT) return;
     if (hd.on || hd.lost) {
+        extern u8 chaotic_tints; static u8 tints;
+        int tint = STYLED && tints != chaotic_tints;      /* TINT's seam between the two keys */
+        tints = chaotic_tints;
         WIDTH(w, sh)
         if (!w) { unheader(fb); hd.lost = 0; }
-        else if (hd.lost || w != hd.w || sh != hd.sh || fb[(HD_Y + 1) * SCREEN_W + HD_X1 - 40] != HD_LIT || fb[hd.py * SCREEN_W + hd.px] != hd.was)
+        else if (hd.lost || tint || w != hd.w || sh != hd.sh || fb[(HD_Y + 1) * SCREEN_W + HD_X1 - 40] != HD_LIT || fb[hd.py * SCREEN_W + hd.px] != hd.was)
             header(fb, w, sh);
     }
     chaotic_strip1(fb, FRAME(0xC7) | chaotic_lv(&FRAME(0), 0));

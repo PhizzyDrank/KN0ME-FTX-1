@@ -3,7 +3,7 @@
  * steps.  Now it paints a copy in spare RAM and the finished keys go
  * over in one piece, only the columns of those that changed.  Hooks: its one fb_from_handle (0x3E050) and its one exit (0x3E608), hook_lamps.S.
  * */
-#include "stock.h"
+#include "light.h"
 #define ROW_Y 420
 #define ROW_H 60
 #define KEYS  6

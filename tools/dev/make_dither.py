@@ -137,6 +137,7 @@ def candidates():
 def main():
     runs, changed, sheet = [], [], []
     for d, w, h, off, a, idx in candidates():
+        if 0x1F46E0 <= off < 0x2106A0: continue             # Yaesu's D-COLOR tiles, shown by nobody: light.c has their place
         tot = len(idx)
         if h < MIN_LEN or 1 < w < MIN_W: continue       # icons (APRS symbols, check boxes): their shading is art
         new, share, n = dither(a, DIM.get(d, 1.0))

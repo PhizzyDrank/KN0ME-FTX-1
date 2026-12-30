@@ -4,7 +4,7 @@
  * Data 0x30 (MAIN) and 0x31 (SUB), tools/dev/make_main_line.py: receiver << 7 | steps of 1.5 dB + 1, the deepest of a quarter of a second; 0 = the DSP
  * does not say (an older file): Yaesu's key.  Drawn by Yaesu's own painter of the row (hook_fm_boxes.S), so where he leaves the row alone (FUNC's list, a pick,
  * dual), this does too.  On the air it holds still. */
-#include "stock.h"
+#include "light.h"
 #define AGF_AT __attribute__((section(".rodata5")))
 #include "agc_font.h"
 #define RGB(r, g, b) ((u16)(((r) >> 3) << 11 | ((g) >> 2) << 5 | (b) >> 3))
@@ -20,6 +20,7 @@ extern u16 chaotic_amber;
 #define WORDS    (*(const void *const *const *const volatile *)0x607C2A68u) /* OFF, SLOW, FAST, MID, AUTO: the painter's own table */
 #define FIGURE_C RGB(232, 233, 238)
 #define UNLIT_C  RGB(52, 54, 58)
+#define FACE(r)  (STYLED ? (u16)lt_key(r, 68) : KEY_FACE[r])
 #define MIDDLE 49                                                           /* of AGC and the value: between the key's left edge and the column */
 #define ROWS 50
 #define FULL 44                                                             /* steps from the first row to the last: 66 dB; past it the column stays full, the figure goes on */
@@ -52,7 +53,7 @@ T5 static void figure(u16 *fb, int y, int right, int db)
         for (int r = 0; r < AGF_ROWS; r++) for (int j = 0; j < g->w; j++) {
             int k = g->at + r * g->w + j, a = AGF_PX[k >> 1] >> (k & 1 ? 4 : 0) & 15;
             if (!a) continue;
-            u16 *q = fb + (y + r) * SCREEN_W + x + g->xoff + j; int p = *q, R = p >> 11, G = p >> 5 & 63, B = p & 31, c = FIGURE_C;
+            u16 *q = fb + (y + r) * SCREEN_W + x + g->xoff + j; int p = *q, R = p >> 11, G = p >> 5 & 63, B = p & 31, c = (int)lt_i(FIGURE_C);
             *q = (u16)((R + ((c >> 11) - R) * a / 15) << 11 | (G + ((c >> 5 & 63) - G) * a / 15) << 5 | (B + ((c & 31) - B) * a / 15));
         }
     } while (db || more);
@@ -63,7 +64,7 @@ T5 int chaotic_agc_key(u16 *fb, const u16 *c, const u8 *state)
     int v = value_of(state), x = c[0], y = c[1], set = state[0xEC] & 7, row = row_of(y), was = drawn[row];
     drawn[row] = (u8)v;
     if (!v && !was) return 0;
-    for (int r = 0; r < 69; r++) for (int i = 1; i < 105; i++) fb[(y + r) * SCREEN_W + x + i] = KEY_FACE[r];      /* not the row's rounded end */
+    for (int r = 0; r < 69; r++) for (int i = 1; i < 105; i++) fb[(y + r) * SCREEN_W + x + i] = FACE(r);      /* not the row's rounded end */
     if (!v) return 0;
     if (set > 4) set = 4;
     stock_label(fb, y + 11, x + MIDDLE - 27, *(const void *const *)0x607C2A58u);
@@ -76,12 +77,12 @@ T5 int chaotic_agc_key(u16 *fb, const u16 *c, const u8 *state)
         int left = x + MIDDLE - 10 - 7 * wide[row];                         /* letter 15, gap 5, 14 a place */
         int at = left + 1 - FIRST[set], cut = left + 16;
         chaotic_value_sprite(fb, y + 38, at, WORDS[set]);                   /* the row's own letter: the whole word, all but its first taken away */
-        for (int r = 38; r < 62; r++) for (int i = cut; i < at + 64; i++) fb[(y + r) * SCREEN_W + i] = KEY_FACE[r];
+        for (int r = 38; r < 62; r++) for (int i = cut; i < at + 64; i++) fb[(y + r) * SCREEN_W + i] = FACE(r);
         figure(fb, y + 39, left + 20 + 14 * n, db);
     }
     int lit = !set ? 0 : (v - 1) * ROWS / FULL;
     if (set && v > 1 && lit < 2) lit = 2;
     for (int i = 0; i < ROWS; i++) for (int j = 0; j < 4; j++)
-        if ((i && i < ROWS - 1) || j % 3) fb[(y + 10 + i) * SCREEN_W + x + 97 + j] = i < lit ? chaotic_amber : UNLIT_C;      /* round ends */
+        if ((i && i < ROWS - 1) || j % 3) fb[(y + 10 + i) * SCREEN_W + x + 97 + j] = (u16)(i < lit ? lt_i(chaotic_amber) : STYLED ? lt_s(0x5ACB) : UNLIT_C);      /* round ends */
     return 1;
 }

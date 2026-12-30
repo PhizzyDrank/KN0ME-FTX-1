@@ -127,6 +127,13 @@ class Radio:
         else:
             self.main.adc.supply(volts)
 
+    def ram(self, reads=(), writes=()):
+        """Bytes of MAIN's RAM, after the (address, value) writes, whichever process MAIN runs in."""
+        if self.two_core: return self.mp.mem(reads, writes)
+        lib = self.main.cpu.lib
+        for a, v in writes: lib.rxc_write8(a, v)
+        return bytes(lib.rxc_read8(a) for a in reads)
+
     def scope(self, on=True, steady=False):
         """Feed the spectrum and waterfall made-up signals (scope_feed.py)."""
         from scope_feed import ScopeFeed

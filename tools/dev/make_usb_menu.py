@@ -8,7 +8,8 @@ import json, pathlib, struct, sys
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / 'emulator'), str(ROOT / 'tools/dev')]
 from controls import booted, register                             # noqa: E402
-from make_main_custom import ITEMS, LINES, GLYPHS, GLYPH_AT, GRIDS, F_COLOR, T_COLOR, A_COLOR, TEXT_COLOR, AUDIO_COLOR, FREQ   # noqa: E402
+from make_main_custom import ITEMS, AMPS, LINES, GLYPHS, GLYPH_AT, GRIDS, F_COLOR, T_COLOR, A_COLOR, TEXT_COLOR, AUDIO_COLOR, FREQ   # noqa: E402
+import make_main_visual as V                                                    # noqa: E402
 from make_main_boxes import AMMETER, SCOPE_GRID, SPOTS, LOOKS, LOOK_NAMES, PIC_NAMES                   # noqa: E402
 
 RAM, LO, HI = 5201, 273, 28886
@@ -94,9 +95,9 @@ words_of = {i: names for i, names, _, _ in ITEMS}                  # the CUSTOM 
 for name, at, names, more in (('D-COLOR', 0x5007, ['RAINBOW', 'BLUE', 'LAVENDER', 'WHITE', 'ORANGE', 'DUSK', 'DAWN', 'ORCHID', 'VIOLET', 'GLACIER', 'AURORA', 'FIRE', 'NEON', 'DARK', 'TOXIC', 'PLASMA', 'CRIMSON', 'OCEAN'], {}),
                               ('F-COLOR', FREQ, words_of[F_COLOR], {}), ('T-COLOR', TEXT_COLOR, words_of[T_COLOR], {}),
                               ('A-COLOR', AUDIO_COLOR, words_of[A_COLOR], {'div': 1, 'mod': 32, 'base': 0, 'tag': ''}),
-                              ('AF BARS', AUDIO_COLOR, ['OFF', 'ON'], {'div': 128, 'mod': 2, 'base': 0, 'tag': ''}),
+                              ('VISUALIZER', V.AT, ['FACTORY', *V.NAMES], {'div': 1, 'mod': 256, 'base': 0, 'tag': ''}),      # 0: never chosen, FILTER
                               ('DV METER', AUDIO_COLOR, ['ON', 'OFF'], {'div': 64, 'mod': 2, 'base': 0, 'tag': ''}),
-                              ('AMMETER', AMMETER, words_of[0x96], {'div': 1, 'mod': 4, 'base': 0, 'tag': ''}),
+                              ('AMMETER', AMMETER, AMPS, {'div': 1, 'mod': 4, 'base': 0, 'tag': ''}),
                               ('SCOPE LINE', AMMETER, LINES, dict(div=16, mod=16, base=0, tag='')),
                               ('CALL GLYPH', GLYPH_AT, GLYPHS, {}),
                               ('METER LOOK', LOOKS, [w.decode() for w in LOOK_NAMES], {'group': 'METER', 'div': 1, 'mod': 16, 'base': 128, 'mark': 128, 'tag': ''}),

@@ -22,9 +22,11 @@ MEMORY { TAIL (rwx) : ORIGIN = 0x6069DB10, LENGTH = 0x606ADE00 - 0x6069DB10
          MORE3 (rx) : ORIGIN = 0x604D2BB0, LENGTH = 0x604D8DF0 - 0x604D2BB0      /* where Yaesu's logo was (splash.c) */
          MORE4 (rx) : ORIGIN = 0x606C9370, LENGTH = 0x606C99F8 - 0x606C9370      /* blank between two of SQ9PD's functions */
          MORE5 (rwx) : ORIGIN = 0x6052C658, LENGTH = 0x6052F148 - 0x6052C658      /* the pixels of FUNC's old PAGE tile (redesign_finish.py, SAME: its record shows the pop-ups' key); info.c */
+         LIGHT (rwx) : ORIGIN = 0x605F46E0, LENGTH = 0x606106A0 - 0x605F46E0      /* the pixels of Yaesu's D-COLOR tiles, above freq.ld's (light.c) */
          MORE2 (r) : ORIGIN = 0x606AF300, LENGTH = 0x606B1000 - 0x606AF300 }
 SECTIONS
 {
+  .light : { KEEP(*(.light.api)) *(.light.text*) *func_list.o(.text .text.*) *rd_setup.o(.text .text.*) *(.light.rodata*) *(.light.data*) } > LIGHT
   .more1 : { *icom_meters.o(.rodata*) *fm_boxes.o(.rodata*) *func_list.o(.rodata*) *rd_setup.o(.rodata*) *rd_grid.o(.rodata*) *topbar.o(.rodata*) *(.text1*) *(.rodata1*) } > MORE1
   .more2 : { *rd_filter.o(.rodata*) *bands.o(.rodata2*) *(.text2*) } > MORE2
   .more5 : { *(.text5*) *(.rodata5*) *(.data5*) } > MORE5

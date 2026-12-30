@@ -7,7 +7,7 @@
  * marks 0-3 A), read off the needle art the same way as the bar meters.
  * The TEMP scale has no numbers, only a red zone, so temperature is a
  * small gauge that turns red where the stock scale does. */
-#include "stock.h"
+#include "light.h"
 #include "look.h"
 #include "box_font.h"
 
@@ -70,6 +70,8 @@ static void temp_gauge(u16 *fb, top_rec_t *r, int temp)
     int lit = temp <= 4 ? 0 : (temp - 4) * G_SEGS / 236 + 1, solid = SOLID() ? 16 : 0;
     u16 *probe = tpx(fb, gx, gy);
     if (r->g_ok && r->g_lit == (lit | solid) && r->g_ci == colour_index(c) && *probe == r->g_px) return;
+    u32 tint = lt_t;                                       /* a light style's amber is T-COLOR's ink: a warning stays amber (0), as in DARK */
+    if (LIGHT && tint) { lt_t = 0; lt_forget(); }
     fill_rect(fb, BAR_BG, 0, 0, CLOCK_W, 30);              /* where the clock was */
     sprite(fb, 3, 2, THERMOMETER[colour_index(c)]);
     /* gauge: 2 px outline like the battery, 6 segments inside */
@@ -78,8 +80,10 @@ static void temp_gauge(u16 *fb, top_rec_t *r, int temp)
     int warm_from = (TEMP_WARM - 4) * G_SEGS / 236, red_from = (TEMP_RED - 4) * G_SEGS / 236;
     for (int s = 0; s < G_SEGS; s++) {
         u32 sc = s >= lit ? C_OFF : s >= red_from ? C_RED : s >= warm_from ? C_AMBER : C_WHITE;
+        if (STYLED && s >= lit) sc = lt_ofb() | LIT_C;
         fill_rect(fb, sc, gy + 4, gx + 4 + 7 * s, solid && s < G_SEGS - 1 ? 7 : 5, gh - 8);
     }
+    if (LIGHT && tint) { lt_t = (u8)tint; lt_forget(); }
     r->g_ok = 1; r->g_lit = (u8)(lit | solid); r->g_ci = (u8)colour_index(c); r->g_px = *probe;
 }
 
@@ -90,17 +94,19 @@ void chaotic_rd_grid_ram(void);
 void chaotic_grid_look_tick(void);
 void chaotic_custom_tick(void);
 void chaotic_rd_tag_tick(u16 *fb) __attribute__((weak));   /* bands.c: may be absent */
+int chaotic_turning(void); extern u8 chaotic_restyle; void chaotic_rd_restyle(u16 *fb);      /* custom.c, rd_status.c */
 void chaotic_topbar(u16 *fb)
 {
     chaotic_rd_grid_ram();
     chaotic_custom_tick();                                 /* T-COLOR and the CUSTOM page's names (custom.c) */
     chaotic_grid_look_tick();                              /* SCOPE GRID, for the next time the scope is drawn (scope_grid.c) */
+    if (chaotic_restyle) { chaotic_restyle = 0; trec.g_ok = 0; chaotic_rd_restyle(fb); }
     chaotic_rd_status_words(fb);
     chaotic_rd_telemetry(fb);
-    if (chaotic_rd_tag_tick) chaotic_rd_tag_tick(fb);
+    if (chaotic_rd_tag_tick && !chaotic_turning()) chaotic_rd_tag_tick(fb);
     top_rec_t *r = &trec;
     if (!METERS()) {                                       /* MAIN without the meter block */
-        if (r->g_ok || *tpx(fb, CLOCK_W - 1, 0) != BAR_BG) { fill_rect(fb, BAR_BG, 0, 0, CLOCK_W, 30); r->g_ok = 0; }
+        if (r->g_ok || *tpx(fb, CLOCK_W - 1, 0) != lt_bar(0)) { fill_rect(fb, BAR_BG, 0, 0, CLOCK_W, 30); r->g_ok = 0; }
         return;
     }
     temp_gauge(fb, r, READING(MB_TEMP));

@@ -14,6 +14,7 @@
  *   rectangle fill       image 0x625A0                  was half-words
  */
 #include "stock.h"
+#include "light.h"
 #pragma GCC optimize("O2")
 #define FAST __attribute__((target("arm"), used))
 
@@ -70,7 +71,9 @@ FAST void chaotic_flat(const u8 *v, u16 *dst, int w, int h, u32 c, int x)
     for (int i = 0; i < w; i++) H[i] = v[i];
     int n8 = (w - odd) >> 3, rest = odd + (n8 << 3);
     u32 cc = (c & 0xFFFF) * 0x10001u;
+    u32 top = LIGHT ? LT->sig(0, (int)LT->d, 0) : 0, foot = LIGHT ? LT->trace(0, (int)LT->d) : 0;
     for (int thr = h; thr > 0; thr--, dst += SCREEN_W) {
+        if (LIGHT) c = LT->mixc(top, foot, (h - thr) * 31 / h), cc = (c & 0xFFFF) * 0x10001u;
         if (odd) dst[0] = H[0] >= thr ? (u16)c : 0;
         if (n8) chaotic_flat_row(dst + odd, H + odd, (u32)thr * 0x10001u, cc, n8);
         for (int i = rest; i < w; i++) dst[i] = H[i] >= thr ? (u16)c : 0;
@@ -122,6 +125,7 @@ FAST void chaotic_trace3d(u16 *fb, int y, int x, int w, int H, const u8 *v, cons
     for (int i = 0; i < n; i++) {
         int at = (a->h - H + i) * a->w + col;
         pal[0][i] = a->px[at]; pal[1][i] = b->px[at];
+        if (LIGHT) { pal[0][i] = (u16)lt_rise(i, n); pal[1][i] = (u16)LT->mixc(pal[0][i], 0xFFFF, 8); }
     }
     for (int i = 0; i < l->n && k < 32; i++) if (l->e[i].w) { lo[k] = l->e[i].x + off; hi[k] = lo[k] + l->e[i].w; k++; }
     u16 *top = fb + y * SCREEN_W + x;
@@ -145,6 +149,7 @@ FAST void chaotic_sprite(u16 *fb, int y, int x, const sprite_t *s)
         void chaotic_key_face(u16 *fb, int y, int x, int w, int h);
         chaotic_key_face(fb, y, x, s->w, s->h); return;            /* a key's outline: the whole key (rd_grid.c) */
     }
+    if (STYLED) { lt_sprite(fb, y, x, s, 0); return; }
     u16 *org = fb + y * SCREEN_W + x;
     const u16 *px = s->px;
     const int W = s->w;
@@ -167,6 +172,7 @@ FAST void chaotic_sprite(u16 *fb, int y, int x, const sprite_t *s)
 /* the same, but only onto black.  Mostly the passband over the scope: 75 to 150 sprites one pixel wide, side by side */
 FAST void chaotic_sprite_under(u16 *fb, int y, int x, const sprite_t *s)
 {
+    if (STYLED) { lt_sprite(fb, y, x, s, 1); return; }
     const u16 *px = s->px;
     u16 *d = fb + y * SCREEN_W + x;                 /* the row being filled */
     const int W = s->w;
@@ -189,8 +195,10 @@ FAST void chaotic_sprite_under(u16 *fb, int y, int x, const sprite_t *s)
 
 /* The live spectrum in the filter's picture: column i lit from its height v[i] down, onto black only, a colour a row
  * (c); step 2 takes every other height. */
+int chaotic_vis_trace(const u8 *v, u16 *d, int w, int rows, const u16 *c, int step);
 FAST void chaotic_filter_trace(const u8 *v, u16 *d, int w, int rows, const u16 *c, int step)
 {
+    if (chaotic_vis_trace(v, d, w, rows, c, step)) return;      /* VISUALIZER (visual.inc) */
     int top = 0;                                    /* the tallest column: the rows above it are empty */
     for (int i = 0; i < w; i++) if (v[i * step] > top) top = v[i * step];
     if (top < rows) { d += (rows - top) * SCREEN_W; c += rows - top; rows = top; }
@@ -203,6 +211,7 @@ FAST void chaotic_filter_trace(const u8 *v, u16 *d, int w, int rows, const u16 *
 FAST void chaotic_fill(u16 *fb, u32 c, int y, int x, int w, int h)
 {
     if (!c) { stock_clear(fb, y, x, w, h); return; }
+    if (STYLED) { lt_fill(fb, c, y, x, w, h); return; }
     if (w <= 0) return;
     u16 *d = fb + y * SCREEN_W + x;
     int odd = (u32)d >> 1 & 1, n8 = (w - odd) >> 3, rest = odd + (n8 << 3);

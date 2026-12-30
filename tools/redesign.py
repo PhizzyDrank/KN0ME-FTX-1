@@ -24,6 +24,9 @@ HOOKS = {
     # Yaesu's busiest painters, the same pixels with less work (fast.c)
     0xC88EC: ('321ea0e300a0a0e3', 'chaotic_flat_hook'),    # flat scope's trace: its two nested loops
     0xC5E08: ('ff4f2de9325ea0e3', 'chaotic_trace3d'),      # 3D scope's trace
+    0x23D64: ('ff5f2de90060a0e1', 'chaotic_text_in_hook'),   # text, raw block: the light sets' colours (light.c)
+    0x629B4: ('f0472de90350a0e1', 'chaotic_runs_hook'),      # his third sprite painter (runs, no zero test): the 3D scope's cage (light.c)
+    0x6247C: ('f0472de90360a0e1', 'chaotic_block_hook'),
     0x62818: ('f05f2de90360a0e1', 'chaotic_sprite'),       # sprite
     0x24868: ('f05f2de90360a0e1', 'chaotic_sprite_under'), # ... only where black
     0xC8A00: ('010052e1047048c0', 'chaotic_af_row_hook'),  # AF-FFT (MULTI): its loop along a row
@@ -39,6 +42,11 @@ CALLS = {
     0x683B8: ('80ffffeb', 'chaotic_sd_answer'),
     0x680F8: ('74ffffeb', 'chaotic_sd_in'),
     0x68198: ('69ffffeb', 'chaotic_sd_out'),
+    0xC84E0: ('000058e3', 'chaotic_front3d'),   # ... its nearest trace, from his pictures: the style's colours (hook_light.S)
+    # the filter curve's level lines (0x63860, white where nothing is): the outline's colour in a light style (light.c)
+    0x256B0: ('6af800eb', 'chaotic_filt_line'),
+    0x2578C: ('33f800eb', 'chaotic_filt_line'),
+    0x257C4: ('25f800eb', 'chaotic_filt_line'),
     0x15724: ('679301eb', 'chaotic_link_init'),  # the line to MAIN: our lock made beside his (link.c)
     0xC99DC: ('5e0000eb', 'chaotic_rx_refuse'),          # ... a frame refused: too long, more than there is, its sum wrong
     0xC9AC4: ('240000eb', 'chaotic_rx_refuse'),
@@ -69,6 +77,8 @@ CALLS = {
     0x3D74C: ('2b330aeb', 'chaotic_grid_h_hook'),     # ... a horizontal
     0x27464: ('558b0aeb', 'chaotic_green_line'),      # scope markers: the green RX line ends on the flat trace's bottom, split path (hook_marker.S)
     0x27554: ('198b0aeb', 'chaotic_green_line'),      # ... FIX path (and CENTER with a shift)
+    0x3CB5C: ('689600eb', 'chaotic_canvas_clear'),    # MULTI's two headings: drawn out of sight first, on the style's page (hook_spots.S)
+    0x3CDFC: ('c09500eb', 'chaotic_canvas_clear'),    # MULTI's two headings: drawn out of sight first, on the style's page (hook_spots.S)
     0x3DD24: ('3bfeffeb', 'chaotic_grid_paint'),      # ... the painter itself, in MULTI: its arguments kept, to paint it again (scope_grid.c)
     0x3DD9C: ('1dfeffeb', 'chaotic_grid_paint'),      # ... and in the other layouts, EXPAND too
     0x10AE4: ('32ffffeb', 'chaotic_lock_turn'),       # LOCK: the FUNC knob's turn (encoder 3's interrupt; hook_custom.S)

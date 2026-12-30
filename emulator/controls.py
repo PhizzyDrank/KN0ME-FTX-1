@@ -57,12 +57,22 @@ def register(name, display, main=None):
     IMAGES[name] = (Path(display), Path(main) if main else IMAGES['sq9pd'][1])
 
 
-def booted(fw='sq9pd', two_core=True, fresh=False, quiet=False, supply=None):
-    r = _booted(fw, two_core, fresh, quiet, supply)
+# A radio's first power-up comes up in the first look, MIDNIGHT.  Tests start from the plain set, the settings as they were before there
+# were looks (DARK, amber, white digits, RAINBOW, the needle): the screens they know.  first=True: the first power-up as it is
+LOOK_AT, PLAIN = 0x5099, ((0x5098, 0), (0x5008, 0), (0x5007, 0), (0x4A9E, 0), (0x4AE2, 0), (0x4AA5, 0), (0x4B5D, 0), (0x4B5F, 2), (0x4E95, 0x80))
+
+
+def plain(r):
+    """The plain set in place of the look this radio is in."""
+    r.ram(writes=PLAIN)
+
+
+def booted(fw='sq9pd', two_core=True, fresh=False, quiet=False, supply=None, first=False):
+    r = _booted(fw, two_core, fresh, quiet, supply, first)
     return r
 
 
-def _booted(fw, two_core, fresh, quiet, supply):
+def _booted(fw, two_core, fresh, quiet, supply, first=False):
     """A radio BOOT_MS into its life.  Loaded from emulator/snaps/<fw>.snap
     when that is newer than the firmware and the emulator sources.
     supply: volts at MAIN's supply input from power-up (default 13.8, DC).  Below 13 V MAIN runs on its
@@ -72,7 +82,7 @@ def _booted(fw, two_core, fresh, quiet, supply):
     snaps.mkdir(exist_ok=True)
     import hashlib, re
     h = hashlib.sha256(disp.read_bytes() + main.read_bytes()).hexdigest()[:12]
-    tag = (f'_bat{round(supply * 1000)}' if supply is not None else '') + ('' if two_core else '-1core')
+    tag = (f'_bat{round(supply * 1000)}' if supply is not None else '') + ('-first' if first else '') + ('' if two_core else '-1core')
     path = snaps / f'{fw}-{h}{tag}.snap'                  # keyed by firmware content
     newest = _newest_source()
     if not fresh and path.exists() and path.stat().st_mtime > newest:
@@ -85,7 +95,10 @@ def _booted(fw, two_core, fresh, quiet, supply):
         r.supply(supply)                                  # before MAIN's first instruction: it reads it at power-up
     if os.environ.get('WORKROOM_COLD'):                   # RAM as the radio may find it at power-up: not zero
         import random; r.disp.core.uc.mem_write(0x606D0000, random.Random(5).randbytes(0xC000))
-    r.run(BOOT_MS)
+    left, has = BOOT_MS, lambda: r.ram([LOOK_AT])[0] & 0xF0 == 0xA0
+    while not first and left > 0 and not has(): r.run(20); left -= 20     # MAIN's first look: the plain set in its place at once
+    if left > 0 and not first: plain(r)
+    r.run(left)
     mine = re.compile(re.escape(fw) + '-[0-9a-f]{12}' + re.escape(tag) + r'\.snap')
     for old in snaps.glob(f'{fw}-*.snap'):
         if mine.fullmatch(old.name):
@@ -130,6 +143,7 @@ class Panel:
 
     def _main_page(self): return self.r.disp.core.uc.mem_read(0x60935BB4 + 0x13B, 1)[0]
     def _open_func(self):
+        if self.r.disp.core.uc.mem_read(0x60935BB4, 1)[0] == 0x37 and self._main_page() in (5, 6): self.key('FUNC', hold_ms=1500, after_ms=900)      # LOOK's pages have no tabs
         if self.r.disp.core.uc.mem_read(0x60935BB4, 1)[0] != 0x37: self.key('FUNC'); self.r.run(600)   # the list comes with the next frame
 
     def func_tab(self, t, after_ms=600):
@@ -164,10 +178,26 @@ class Panel:
 
     def func_tap(self, fid, after_ms=600, page=None):
         """A tap on function fid's row (or key), its tab first when another is in front (on MAIN's page, if given)."""
+        if fid in self.CELL: return self.look_cell(fid, after_ms)
         t, (x, y) = self._tab_of(fid, page)
         self._open_func()
         if self._main_page() != Panel._FLP[t] or Panel._FLP.count(Panel._FLP[t]) > 1: self.func_tab(t)
         return self.tap(x, y, after_ms=after_ms)
+
+    # LOOK and its CUSTOMIZE page: the colour settings that had rows of their own.  By function id: the cell's number
+    CELL = {0x90: 0, 0x91: 1, 3: 2, 0x9A: 3, 0x98: 4, 0x92: 6, 0x93: 7}
+    DIALOGS = (0x90, 0x91, 3, 0x9A)
+    def look_page(self, customize=False, after_ms=600):
+        """FUNC, CUSTOM, LOOK's tile (and CUSTOMIZE)."""
+        self.func_tab(0); self.func_tap(0x96, after_ms=after_ms)
+        if customize: self.tap(600, 400, after_ms=after_ms)
+    def look_xy(self, k):
+        """The middle of CUSTOMIZE's cell k (0 FREQ ... 8 C4FM METER)."""
+        return 100 + 200 * (k % 3), 247 + 66 * (k // 3)
+    def look_cell(self, fid, after_ms=600):
+        """Function fid's cell on CUSTOMIZE tapped: open, and the FUNC knob's.  The four colours: then their dialog too, home and FUNC held."""
+        self.look_page(True); self.tap(*self.look_xy(self.CELL[fid]), after_ms=after_ms)
+        if fid in self.DIALOGS: self.key('FUNC', hold_ms=1500, after_ms=900); self.key('FUNC', hold_ms=1500, after_ms=after_ms)
 
     # the CUSTOM page's grid cells as the tests knew them (0-27, row by row), and the SETUP keys by their grid x
     OLD_CUSTOM = [0x3F, 3, 0x90, 0x91, 0x9A, 0x92, 0x93, 5, 0x94, 4, 0x96, 0x97, 0x9D, None, 0x98, 0x99, 0, 1, 2, 0x9B, 0x9C, 0x9E, 0x9F]

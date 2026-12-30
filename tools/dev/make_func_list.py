@@ -18,11 +18,10 @@ WIDE = 'wide'                                       # a group whose rows are two
 TABS = ['CUSTOM', 'ALL MODES', 'VOICE', 'CW', 'FM/C4FM']
 TAB_PAGE = [0, 1, 2, 2, 3]
 COLS = [
-    [[('SCOPE', [(0, 'LEVEL'), (1, 'PEAK'), (2, 'MARKER'), (0x98, 'GRID'), (0x99, 'SPOTS')])],
-     [('COLORS', [(0x9D, 'THEME'), (3, 'SCOPE'), (0x90, 'FREQ'), (0x91, 'TEXT'), (0x9A, 'AUDIO')])],
-     [('SCREEN', [(5, 'BACKLIGHT'), (4, 'CONTRAST'), (0x97, 'MEMORY'), (0x96, 'AMMETER'), (0x9B, 'AUDIO BARS')])],      # CONTRAST: the whole screen's
-     [('DIAL RING', [(0x92, 'VFO'), (0x93, 'MEMORY'), (0x94, 'DIMMER')]),
-      ('SCOPE LINE', [(0x9E, 'WIDGET'), (0x9F, 'GLYPH')])]],                              # the picture in the caption row (scope_line.inc)
+    [[('', [(0x96, 'LOOK')])],                              # one tile, three rows high: all that was STYLE, THEME, the colours, GRID and the ring's is behind it
+     [('SCOPE', [(0, 'LEVEL'), (1, 'PEAK'), (2, 'MARKER'), (0x99, 'SPOTS')])],
+     [('PICTURES', [(0x9B, 'VISUALIZER'), (0x9E, 'WIDGET'), (0x9F, 'GLYPH')])],            # WIDGET: the picture in the caption row (scope_line.inc)
+     [('SCREEN', [(5, 'BACKLIGHT'), (4, 'CONTRAST'), (0x97, 'MEMORY'), (0x94, 'RING DIMMER')])]],      # CONTRAST: the whole screen's
     [[('RECEIVE', [(0x42, 'ATTENUATOR'), (0x43, 'PREAMP'), (0x44, 'AGC')]), (None, WIDE, [(0x1A, 'PARK FUNCTION KNOB')])],      # PARK FUNC: no room for a heading over a fourth row
      [('NOISE', [(0x49, 'BLANKER'), (0x4A, 'REDUCTION'), (0x36, 'NOTCH')])],
      [('TRANSMIT', [(0x0E, 'RF POWER'), (0x48, 'MOX'), (0x2D, 'TX WATCH')])],
@@ -76,7 +75,8 @@ def layout(t):
         x, y = c * COL_W, Y0
         for h, *how, items in col:
             w = COL_W * (2 if how else 1)
-            if h: e.append((K_HEAD, 0, h, x, y, w, HEAD)); y += HEAD
+            if h == '': y += HEAD                            # no heading, its room kept
+            elif h: e.append((K_HEAD, 0, h, x, y, w, HEAD)); y += HEAD
             else: y += GAP                               # a row on its own: set off by a gap
             for i, n in items: e.append((K_ROW, i, n, x, y, w, RH)); y += RH
     return e

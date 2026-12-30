@@ -18,13 +18,22 @@ static u16 cv[SL_H][SCREEN_W] WORKROOM;
 static struct { u32 key, seen; short x0, row; u8 on, pick; struct { int o; u16 v; } p[24]; } sl;
 static int cx0;                         /* the canvas's left edge now */
 
+static u32 sl_c(u32 c)                  /* light: greys as ink, a colour as it is */
+{
+    if (!STYLED || c & LIT_C) return c & 0xFFFF;
+    int r = (int)(c >> 11), g = (int)(c >> 6 & 31), b = (int)(c & 31), hi = r > g ? r : g, lo = r < g ? r : g;
+    if (b > hi) hi = b;
+    if (b < lo) lo = b;
+    return hi - lo > 8 ? c : lt_i(c);
+}
 static void sl_box(int a, int b, int t, int e, u32 c)       /* x a..b-1, rows t..e-1 */
 {
+    c = sl_c(c);
     if (a < cx0) a = cx0;
     if (b > SL_X1) b = SL_X1;
     for (; t < e; t++) for (int x = a; x < b; x++) cv[t][x] = (u16)c;
 }
-static u16 sl_dim(u32 c, int k) { return (u16)((c >> 11) * k / 256 << 11 | (c >> 5 & 63) * k / 256 << 5 | (c & 31) * k / 256); }
+static u32 sl_dim(u32 c, int k) { if (STYLED) return LT->mixc(LT->page(LT->dy + 9), sl_c(c), k * 31 / 256) | LIT_C; return (u16)((c >> 11) * k / 256 << 11 | (c >> 5 & 63) * k / 256 << 5 | (c & 31) * k / 256); }
 static int sl_say(int x, const char *s, u32 c) { return dv_text(cv[0], x, 0, s, c); }
 static int sl_right(int x, const char *s, u32 c) { x -= dv_w(s); sl_say(x, s, c); return x; }
 static char *sl_num(char *p, u32 v)
@@ -35,8 +44,11 @@ static char *sl_num(char *p, u32 v)
     *p = 0;
     return p;
 }
+/* a picture's own colour, deep enough for a pale ground */
+static u32 sl_own(u32 c) { return LIGHT ? (c >> 11) * 3 / 4 << 11 | (c >> 5 & 63) * 3 / 4 << 5 | (c & 31) * 3 / 4 : c; }
 static void sl_disc(int x, int y, int r2, u32 c)            /* radius in half pixels; the edge by sixteenths */
 {
+    c = sl_own(c);
     for (int j = -6; j <= 6; j++) for (int i = -6; i <= 6; i++) {
         int n = 0;
         for (int q = 0; q < 16; q++) { int u = 8 * i + 2 * (q & 3) - 3, v = 8 * j + 2 * (q >> 2) - 3; n += u * u + v * v <= 16 * r2 * r2; }
@@ -141,10 +153,10 @@ static int pic_map(int names)
     for (int x = cx0; x < x1; x++) {
         const seg_t *q = seg_at(lo + (u32)((x - cx0) * step));
         if (!q) continue;
-        int in = x >= e0 && x <= e1, c = COL[seg_colour(q)];
+        int in = x >= e0 && x <= e1, c = STYLED ? (int)(lt_strip(COL[seg_colour(q)]) | LIT_C) : COL[seg_colour(q)];
         if (was && seg_colour(was) != seg_colour(q)) c = 0;
         was = q;
-        for (int j = 0; j < 6; j++) cv[y + j][x] = sl_dim((u32)c, (in ? 256 : 88) - (in ? 14 : 5) * j);
+        for (int j = 0; j < 6; j++) cv[y + j][x] = !c ? 0 : sl_dim((u32)c, (in ? 256 : 88) - (in ? 14 : 5) * j);
     }
     if (names) {
         short at[20][2]; int n = 0;
@@ -249,7 +261,7 @@ static int __attribute__((section(".text4"), noinline)) pic_agc(void)
         was = y;
         for (int j = 0; j < SL_H; j++) {                    /* the line, 1 px and soft, down to the one before; under it a dim ground */
             int t = 16 * j, n = (b < t + 16 ? b : t + 16) - (a > t ? a : t);
-            cv[j][x] = t >= b ? RGB(48, 54, 68) : n > 0 ? sl_dim(C_WHITE, n * 16) : 0;
+            cv[j][x] = t >= b ? STYLED ? LT->mixc(LT->page(LT->dy + 9), lt_i(chaotic_amber), 8) : RGB(48, 54, 68) : n > 0 ? sl_dim(C_WHITE, n * 16) : 0;
         }
     }
     char s[8], *p = s; int db = (ag[(ag_t - 1) & 255] - 1) * 3 / 2;
@@ -287,8 +299,10 @@ int chaotic_scope_line(u16 *fb, int row)
     for (int i = 0; whole && i < 24; i++) if (sl.p[i].o >= 0 && fb[sl.p[i].o] != sl.p[i].v) whole = 0;      /* somebody drew over it */
     if (!sl.on) sl.key = 0;
     cx0 = x0; sl.x0 = (short)x0; sl.pick = (u8)pick;
+    LT->dy = row;
     int r = pick == SL_NONE ? 0 : pick == SL_MAP || pick == SL_NAMES ? pic_map(pick == SL_NAMES) : pick == SL_OUT ? pic_out() : pick == SL_LIGHT ? pic_light() : pick == SL_AGC ? pic_agc() : pic_call();
     if (!r) r = pic_none(pick);
+    LT->dy = 0;
     if (r == 1 && whole) return 1;
     for (int j = 0; j < SL_H; j++) stock_copy(fb + (row + j) * SCREEN_W + x0, cv[j] + x0, (u32)(SL_X1 - x0) * 2);
     int zone = (SL_X1 - x0) / 8;

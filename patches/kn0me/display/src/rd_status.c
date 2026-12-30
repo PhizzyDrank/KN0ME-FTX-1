@@ -4,7 +4,7 @@
  * (the sprite routine, literal 0x40F98) and ends in our clock hook (chaotic_topbar). The build points
  * its clear (0x40CEE) and its sprite routine at the two functions below; words are collected during
  * the pass and drawn when it ends. Battery, SD and anything unknown go to the sprite routine unchanged. */
-#include "stock.h"
+#include "light.h"
 
 #define BAR_BG  0x18E4           /* darker than Yaesu's 0x3186: finish.py TOP_BG */
 #define WHITE   0xFFFF
@@ -79,7 +79,7 @@ static void padlock(u16 *fb)
             if (!a) continue;
             int rr = (BAR_BG >> 11) + ((31 - (BAR_BG >> 11)) * a) / 15, gg = (BAR_BG >> 5 & 63) + ((63 - (BAR_BG >> 5 & 63)) * a) / 15,
                 bb = (BAR_BG & 31) + ((31 - (BAR_BG & 31)) * a) / 15;
-            row[c] = (u16)(rr << 11 | gg << 5 | bb);
+            row[c] = STYLED ? (u16)LT->mixc(lt_bar(LOCK_Y + r), lt_ib(0xFFFF), a * 31 / 15) : (u16)(rr << 11 | gg << 5 | bb);
         }
     }
     padlocked = 1;
@@ -107,12 +107,14 @@ static void park_sign(u16 *fb)
     int x = NAME_X - (g + w) / 2;
     slot_clear(fb); parked = park_key();
     chaotic_park_sign(fb, x + g / 2, PARK_Y);
-    if (w) chaotic_tf_text(fb, x + g + 8, PARK_Y, s, WHITE);
+    if (w) chaotic_tf_text(fb, x + g + 8, PARK_Y, s, STYLED ? lt_ib(WHITE) | LIT_C : WHITE);
 }
 
+int chaotic_look_word(u16 *g);                         /* look_page.inc */
 int chaotic_rd_func_name(u16 *fb, const u16 *g, int n, int size, int line, u32 fg, u32 bg, int x, int y, int al, int a6, int a7)
 {
     if (x != NAME_X || y != 6) return draw_text(fb, g, n, size, line, fg, bg, x, y, al, a6, a7);
+    u16 own[16]; int m = chaotic_look_word(own); if (m) g = own, n = m, size = m > 7 ? 18 : m > 6 ? 21 : 23;      /* the letters' width: the room ends at the edge */
     if (n <= 16) {
         for (int i = 0; i < n; i++) nm.g[i] = g[i];
         nm.n = n; nm.size = size; nm.line = line; nm.fg = fg; nm.bg = bg; nm.x = x; nm.y = y; nm.al = al; nm.a6 = a6; nm.a7 = a7; nm.ok = 1;
@@ -127,7 +129,7 @@ int chaotic_rd_func_name(u16 *fb, const u16 *g, int n, int size, int line, u32 f
 static void lock_tick(u16 *fb)
 {
     if (METER_BLOCK() && (FRAME(0x96) & 0xC0) == 0x40) chaotic_glyph_now(FRAME(0x96) & 63);      /* GLYPH as MAIN has it now */
-    if (LOCKED) { parked = 0; if (!padlocked || LOCK_PROBE(fb) != 0xFFFF) padlock(fb); return; }
+    if (LOCKED) { parked = 0; if (!padlocked || LOCK_PROBE(fb) != lt_ib(0xFFFF)) padlock(fb); return; }
     if (parked && parked != park_key()) park_sign(fb);
     if (!padlocked) return;
     slot_clear(fb); padlocked = 0;
@@ -187,7 +189,7 @@ static int bar_text(u16 *fb, int right, const char *t, int ci)
     for (int i = 0; i < n; i++) {
         u16 *row = fb + 6 * SCREEN_W + pen + g[i]->xoff;
         for (int r = 0, k = g[i]->at; r < BAR_ROWS; r++, row += SCREEN_W)
-            for (int x = 0; x < g[i]->w; x++, k++) { int a = BAR_LEVEL(k); if (a) row[x] = ramp[a]; }
+            for (int x = 0; x < g[i]->w; x++, k++) { int a = BAR_LEVEL(k); if (a) row[x] = STYLED ? (u16)LT->mixc(lt_bar(6 + r), lt_ib(ci == 2 ? 0xF800 : ci ? 0xFC00 : 0xFFFF), a * 31 / 15) : ramp[a]; }
         pen += g[i]->adv;
     }
     return w;
@@ -203,9 +205,18 @@ static void tenths(char *t, int v10, char unit)
 }
 
 int chaotic_any_tx(void);                                     /* icom_meters.c */
+static u32 key; static int shown;
+void chaotic_rd_restyle(u16 *fb)                              /* another style: the bar and all on it */
+{
+    fill_rect(fb, BAR_BG, 0, 0, SCREEN_W, 30);
+    dirty = 1; shown = 0;
+    if (LOCKED) { padlock(fb); return; }
+    padlocked = 0;
+    if (name_is_park()) park_sign(fb);
+    else if (nm.ok) draw_text(fb, nm.g, nm.n, nm.size, nm.line, nm.fg, nm.bg, nm.x, nm.y, nm.al, nm.a6, nm.a7);
+}
 void chaotic_rd_telemetry(u16 *fb)
 {
-    static u32 key; static int shown;
     u16 *probe = fb + 10 * SCREEN_W + T_RIGHT + 9;     /* the divider after Vd: always drawn, gone after the bar's clear */
     if (!METERS()) {
         if (shown) { fill_rect(fb, BAR_BG, 0, T_FROM, T_RIGHT + 10 - T_FROM, 30); shown = 0; }   /* with the divider at 676 */
@@ -226,14 +237,14 @@ void chaotic_rd_telemetry(u16 *fb)
      * AMMETER = ALWAYS, which MAIN sends in bit 7 of data 0x88 (make_main_meters.py); without the gauge: bit 6 of data 0x85 (make_main_line.py) */
     int amps = chaotic_any_tx() || READING(0x88) >> 7;
     u32 k = (u32)(v10 + 1) | (u32)(amps ? a10 : 0) << 12 | (u32)(amps ? lit : 0) << 24 | (u32)vci << 28 | (u32)amps << 31;
-    if (shown && key == k && *probe == DIV) return;
+    if (shown && key == k && *probe == lt_s(DIV)) return;
     fill_rect(fb, BAR_BG, 3, T_FROM, T_RIGHT - T_FROM + 1, 25);
     char t[8];
     if (amps) {
         if (!plain) {                                          /* gauge: 2 px outline, T_SEGS segments */
             fill_rect(fb, WHITE, 6, T_GAUGE, T_GW, 18);
             fill_rect(fb, BAR_BG, 8, T_GAUGE + 2, T_GW - 4, 14);
-            for (int s = 0; s < T_SEGS; s++) fill_rect(fb, s < lit ? WHITE : C_OFFSEG, 10, T_GAUGE + 4 + 7 * s, 5, 10);
+            for (int s = 0; s < T_SEGS; s++) fill_rect(fb, s < lit ? WHITE : STYLED ? lt_ofb() | LIT_C : C_OFFSEG, 10, T_GAUGE + 4 + 7 * s, 5, 10);
         }
         tenths(t, a10, 'A'); bar_text(fb, T_ID_R, t, 0);
         fill_rect(fb, DIV, 7, T_DIV, 1, 16);

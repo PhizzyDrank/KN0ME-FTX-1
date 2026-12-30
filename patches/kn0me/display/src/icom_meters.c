@@ -18,6 +18,7 @@
  * tip (4..240 linear), and readouts use the stock scale marks, so both
  * styles read the same. */
 #include "stock.h"
+#include "light.h"
 #include "look.h"
 #include "scale_font.h"
 #define sprite ((void (*)(u16 *fb, int y, int x, const ysprite_t *))IMG(0x62818))   /* the stock sprite routine */
@@ -253,6 +254,11 @@ static void fil(u16 *fb, u32 c, int x, int y, int w, int h)
         if (up < h) fill_rect(l_gr0, c, y + up, x, w, h - up);
         return;
     }
+    if (STYLED) {
+        int up = clampi(l_split - y, 0, h);
+        if (up < h) { lt_page_rect(l_gr0, y + up, x, w, h - up); h = up; }
+        if (h && lt_ground(fb)) { lt_page_rect(fb, y, x, w, h); return; }
+    }
     for (; h--; y++) { u16 *p = AT(fb, x, y); for (int i = 0; i < w; i++) p[i] = 0; }
 }
 static void look_at(int ay, int split) { l_gr0 = fb_from_handle(GR0_HANDLE); l_split = ay + split; }
@@ -304,15 +310,18 @@ static u32 key(const u16 *g, int n, u32 c)
 /* The top Yaesu's text routine takes for a readout's strings: a 0's, measured once for each size, so that the digits in it
  * do not move the line (hook_text.S). */
 volatile int chaotic_text_top;
+static signed char top[26];                     /* by size; 0: not measured yet, -1: no answer, as Yaesu's */
+static void measure(u16 *fb, int size, int x, int y)
+{
+    if (top[size]) return;
+    const u16 zero = '0';
+    chaotic_text_top = -1;
+    text(fb, &zero, 1, size, C_BG, x, y);       /* draws nothing (the emulator's stand-in: a 0, white in a light style, so before the ground is cleared) */
+    top[size] = (signed char)chaotic_text_top;
+}
 static void readout_text(u16 *fb, const u16 *g, int n, int size, u32 c, int x, int y)
 {
-    static signed char top[26];                 /* by size; 0: not measured yet, -1: no answer, as Yaesu's */
-    if (!top[size]) {
-        const u16 zero = '0';
-        chaotic_text_top = -1;
-        text(fb, &zero, 1, size, C_BG, x, y);   /* draws nothing (the emulator's stand-in: in the ground's colour) */
-        top[size] = (signed char)chaotic_text_top;
-    }
+    measure(fb, size, x, y);
     chaotic_text_top = top[size] > 0 ? top[size] : 0;
     text(fb, g, n, size, c, x, y);
     chaotic_text_top = 0;
@@ -323,6 +332,7 @@ static void readout(u16 *fb, u32 *old, const u16 *g, int n, int size, u32 c, int
 {
     u32 k = key(g, n, c);
     if (*old == k) return;
+    measure(fb, size, x + dx, y);
     fill_rect(fb, C_BG, y - 2, x + dx, AREA_W - dx - 2, h);
     readout_text(fb, g, n, size, c, x + dx, y);
     *old = k;
@@ -390,7 +400,7 @@ static void draw_rx(u16 *fb, rec_t *r, int full, int slot, int x, int y, int raw
     readout(fb, &r->rd[0], gbuf, n, 20, C_WHITE, x, RD_X, y + 16, 19);
     n = put_int(gbuf, 0, chaotic_dbm(raw));
     n = put(gbuf, n, "dBm");
-    readout(fb, &r->rd[1], gbuf, n, 14, C_GREY, x, RD_X, y + 37, 15);
+    readout(fb, &r->rd[1], gbuf, n, 14, LIGHT ? 0xB5D8 : C_GREY, x, RD_X, y + 37, 15);      /* a light style: closer to its ink, the LCD washes it out */
 }
 
 /* No meter: the S meter greyed, every segment off, no figures.  Nothing in it moves, so only a full draw paints. */
@@ -403,6 +413,7 @@ static void draw_idle(u16 *fb, rec_t *r, int full, int slot, int x, int y)
     for (int j = 14; j < 46; j++)                              /* the white S at two fifths */
         for (int i = 0; i < 18; i++) {
             u16 *p = px(fb, x + i, y + j); u32 c = *p;
+            if (STYLED) { *p = (u16)LT->mixc(LT->page(y + j), lt_bg(c, y + j), 12); continue; }
             if (c != C_BG) *p = (u16)((c >> 11) * 2 / 5 << 11 | (c >> 5 & 63) * 2 / 5 << 5 | (c & 31) * 2 / 5);
         }
     segs(fb, &S_BAR, x, y, 0, SEG_N, 0);
@@ -564,9 +575,13 @@ static int tint_pick(int slot, int blk)
 {
     static const s8 E[8] = {1, 2, -1, 0, -1, 3, 4, 99};                    /* 99: see 0x87 */
     int e = E[FRAME(BLK_RX + BLK_STRIDE * blk) & 7], was = tint_of[slot];
-    if (e == 99) { int s = READING(0x87) & 31; e = s < 30 ? TINT_OF(s) : 0; }      /* as freq/digits.c: anything else is blue */
+    if (e == 99) { int s = READING(0x87) & 31; e = TINT_OF(s); }
     if (e >= 0) tint_of[slot] = (u8)e;
     m_tint = TINT[tint_of[slot]];
+    if (LIGHT) {                                /* in a light set: three stand-ins, light.c puts the frequency's own colour there */
+        static const u16 stand[3] = {0xA554, 0xA555, 0xA556};
+        lt_tint(FRAME(0x87) & 31); m_tint = stand;
+    }
     return tint_of[slot] != was;
 }
 /* Yaesu's S scale (0x61F84; greyed: 0x61FC4), then its blue part, from S9 on, in the digit colour, as the bar meters
@@ -576,7 +591,7 @@ void chaotic_dial(u16 *fb, int y, int x, const ysprite_t *s)
     ((void (*)(u16 *, int, int, const ysprite_t *))IMG(0x62818))(fb, y, x, s);
     int slot = dial_slot;
     dial_tint[slot] = tint_of[slot];
-    if (!tint_of[slot]) return;
+    if (!tint_of[slot] || STYLED) return;
     u32 c = TINT[tint_of[slot]][0];
     for (int r = 0; r < s->h; r++) {
         u16 *p = fb + (y + r) * SCREEN_W + x + 130;
@@ -601,18 +616,23 @@ static void ink(u16 *fb, int y, int x, const ysprite_t *s, u32 c)
         for (int i = 0; i < s->w; i++, p++) { u32 k = *p >> 11; if (k) *p = (u16)((c >> 11) * k / 31 << 11 | (c >> 5 & 63) * k / 31 << 5 | (c & 31) * k / 31); }
     }
 }
+static void over(u16 *fb, int y, int x, const ysprite_t *s, u32 c);
 static void key_tag(u16 *fb, int y, int x, const ysprite_t *s, u32 c)
 {
     void chaotic_rd_face(u16 *fb, int y, int x, int w, int h);
     if (y == 33) y = 32;                                    /* Yaesu's row is 1 px under the mode box's */
     fill_rect(fb, 0, y, x, s->w == 46 ? 55 : s->w, s->h);    /* RX, TX (split) stand where VFO, 55 px wide, was */
     chaotic_rd_face(fb, y, x, s->w - 1, s->h);
+    over(fb, y, x, s, lt_i(c));
+}
+static void over(u16 *fb, int y, int x, const ysprite_t *s, u32 c)      /* a white picture's shapes in c, onto what is there */
+{
     const u16 *px = s->px, *sp = s->spans;
     for (u32 n = 0; n < s->n; n++, sp += 2)
         for (int at = sp[0], e = at + sp[1]; at < e; at++) {
             u32 k = *px++ >> 11, d, m = 31 - k;
             if (!k) continue;
-            u16 *p = fb + (y + at / s->w) * SCREEN_W + x + at % s->w; d = *p;
+            u16 *p = fb + (y + at / s->w) * SCREEN_W + x + at % s->w; d = lt_bg(*p, y + at / s->w);
             *p = (u16)(((c >> 11) * k + (d >> 11) * m) / 31 << 11 | ((c >> 5 & 63) * k + (d >> 5 & 63) * m) / 31 << 5 | ((c & 31) * k + (d & 31) * m) / 31);
         }
 }
@@ -622,7 +642,8 @@ void chaotic_tag(u16 *fb, int y, int x, const ysprite_t *s, int tag, int who)
     u32 c = tx ? chaotic_any_tx() ? 0xF986 : 0x5ACB : 0;
     if (who) { key_tag(fb, y, x, s, c ? c : s == (const ysprite_t *)IMG(0x19D25C) ? 0xF986 : tag || who & 2 || tag_state() & 2 ? 0xFFFF : 0x8C72); return; }
     ((void (*)(u16 *, int, int, const ysprite_t *))IMG(0x62818))(fb, y, x, s);
-    if (c) ink(fb, y, x, s, c);
+    if (c && STYLED) { fill_rect(fb, 0, y, x, s->w, s->h); over(fb, y, x, s, lt_i(c)); }
+    else if (c) ink(fb, y, x, s, c);
 }
 static u8 att_tint[10];                                 /* ... its ATT row */
 static u8 keys_tint;                                    /* ... and the soft keys */
@@ -632,7 +653,7 @@ static u8 keys_tint;                                    /* ... and the soft keys
  * follows the style through the stock art updater, forced once whenever
  * the style and what GR0 shows disagree (style switch, first frame with
  * MAIN's meter block): the hooks above then draw the right thing. */
-int chaotic_meter(int slot)
+static int meter(int slot)
 {
     if ((unsigned)slot >= 10) return 0;     /* the stock tables have 10 slots */
     chaotic_style_sync();
@@ -643,6 +664,7 @@ int chaotic_meter(int slot)
      * latest.  Change-only, so a call that finds nothing new is a few
      * compares.  Same OIR back buffer as the top bar's hook. */
     chaotic_topbar(fb);
+    { int chaotic_turning(void); if (chaotic_turning()) return 1; }      /* custom.c: the mirror's layout is made up until the next frame */
     { int chaotic_fl_covers(void);                         /* FUNC over the whole screen (func_list.c): nothing of the home screen */
       if (chaotic_fl_covers()) { for (int i = 0; i < 10; i++) invalidate(i); return 1; } }
     { void chaotic_rd_width_tick(void); chaotic_rd_width_tick(); }
@@ -683,6 +705,9 @@ int chaotic_meter(int slot)
         tints[slot] = chaotic_tints; on_air[slot] = (u8)air;
         ((art_update_t)IMG(0x3FE38))((const u8 *)MIRROR, (const u8 *)MIRROR, 1, slot);       /* Yaesu's tag painter */
         if (FRAME(0xC4) & 3 || FRAME(0xC4 + BLK_STRIDE) & 3) ((art_update_t)IMG(0x3EBE8))((const u8 *)MIRROR, (const u8 *)MIRROR, 1, slot);       /* ... CLAR and its offset */
+        static u8 styled[10];
+        if (!icom && (STYLED || styled[slot])) art_update((const u8 *)MIRROR, (const u8 *)MIRROR, 1, slot);       /* the page changed under the needle's scale: TINT's, or back to DARK */
+        styled[slot] = (u8)STYLED;
         vol_seen[slot] = 0xFFFF; lrec[slot].rd[3] = 0;
         if (!icom) ((void (*)(int, int, int))IMG(0x61E20))(slot, FRAME(0xCD + BLK_STRIDE * (blk & 1)) >> 5, FRAME(0xCF + BLK_STRIDE * (blk & 1)));
     }
@@ -709,7 +734,7 @@ int chaotic_meter(int slot)
     rec_t *r = &rec[slot];
     u16 *sent = px(fb, ax + AREA_W - 1, ay);
     int tinted = tint_pick(slot, blk & 1);
-    int full = r->face != face || *sent != SENTINEL || tinted;
+    int full = r->face != face || *sent != (STYLED ? (u16)(LT->page(ay) ^ 0x41) : SENTINEL) || tinted;
     if (full) {
         vol_off[slot] = 1;                                     /* every look draws its own VOL row */
         look_clear(fb, ax, ay, slot_dy(slot));
@@ -718,7 +743,7 @@ int chaotic_meter(int slot)
             fill_rect(fb, C_BG, ay, ax, AREA_W, split);
             if (face != FACE_RX && !idle) fill_rect(fb_from_handle(GR0_HANDLE), C_BG, ay + split, ax, AREA_W, AREA_H - split);
         }
-        *sent = SENTINEL;
+        *sent = STYLED ? (u16)(LT->page(ay) ^ 0x41) : SENTINEL;
         r->face = (u8)face;
     }
     if (chaotic_look) {
@@ -739,3 +764,5 @@ int chaotic_meter(int slot)
     }
     return 1;
 }
+extern u8 chaotic_idle;                                 /* custom.c */
+int chaotic_meter(int slot) { chaotic_idle = 1; int r = meter(slot); chaotic_idle = 0; return r; }

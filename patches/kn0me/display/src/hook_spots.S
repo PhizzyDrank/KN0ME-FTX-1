@@ -14,6 +14,11 @@ chaotic_nonum_hook:
     cmp     r12, #0
     ldrne   lr, =0x6043D430
     bxne    lr
+    .global chaotic_canvas_clear    @ MULTI's two headings too (0x3CB5C, 0x3CDFC): the strip they are drawn on out of sight is the style's page
+    .type   chaotic_canvas_clear, %function
+chaotic_canvas_clear:
+    ldr     r12, =lt_canvas
+    str     r0, [r12]
     ldr     pc, =0x60462504         @ its stack argument is still in place
     .ltorg
 

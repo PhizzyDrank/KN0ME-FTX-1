@@ -6,6 +6,7 @@
  * Drawn from the tag routine's one exit (0x403DC, hook_lamps.S), so in the refresh that changes it, and after Yaesu's clears there.
  * f = a frame at the slot's block, from the command byte: FRAME(k) is f[k + 1]. */
 #include "stock.h"
+#include "light.h"
 int chaotic_tf_w(const char *s), chaotic_tf_text(u16 *fb, int x, int y, const char *s, u32 c), chaotic_strip_from(int slot);
 #define NAME_GREY 0x94D4                /* the band tag's (bands.c, K_GREY) */
 #define SG_W 23
@@ -52,7 +53,7 @@ static void row(const u8 *f, int slot, row_t *r)
 int chaotic_row_end(const u8 *f, int slot) { row_t r; row(f, slot, &r); return r.word[0] && slot < 2 ? r.end + 6 : r.end; }
 int chaotic_row_word(const u8 *f, int slot) { row_t r; row(f, slot, &r); return r.word[0]; }
 
-static int lum(u16 c) { return (c >> 11 << 3) + ((c >> 5 & 63) << 2) + ((c & 31) << 3); }
+static int lum(u16 c) { int l = (c >> 11 << 3) + ((c >> 5 & 63) << 2) + ((c & 31) << 3); return LIGHT ? 744 - l : l; }     /* how much a letter: light, the dark ones */
 #define PROBES 72                       /* the widest: the sign, three digits, twelve Ws */
 static struct { u8 on, slot; u32 key, look; u16 ink; short y, end, wy, wend, wx, x; int n; } was[2];
 static struct { int o; u16 v; } spot[2][PROBES] WORKROOM;        /* read only up to was[k].n */

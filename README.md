@@ -8,12 +8,14 @@ Unofficial firmware for the Yaesu FTX-1, built on [SQ9PD's Mod V5](https://githu
 
 | | |
 |---|---|
-| ![Theme RED](docs/pictures/theme-red.png) | ![Bar meters](docs/pictures/meter-bar.png) |
+| ![The ten looks](docs/pictures/looks.png) | ![PHOSPHOR](docs/pictures/phosphor.png) |
+| ![TUNDRA](docs/pictures/tundra.png) | ![Bar meters](docs/pictures/meter-bar.png) |
 
 ## What it adds
 
 - Bar, curve and digit meters with peak hold; volts, amps and temperature in the top bar
-- Eighteen colour themes, and each colour on its own
+- Ten looks of the whole screen, dark and light; each can be customized and keeps its changes
+- The received audio as a picture in the filter's place
 - FUNC as a full-screen list; values change in their row
 - A strip under the scope that shows what each part of the band is for
 - Busy channel lockout and a voice leveler in FM and C4FM

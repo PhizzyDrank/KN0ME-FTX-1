@@ -1,6 +1,7 @@
 /* The start-up screen and the screen saver's Logo: the owner's call sign, big, where Yaesu's logo stood, and the chosen GLYPH above it.
  * All of it lives in the logo's own bytes (payload.ld, MORE3). */
 #include "stock.h"
+#include "light.h"
 #define WHITE 0xFFFF
 #define BOOT  ((const u8 *)0x608AECF3u)     /* MAIN's first frame: cmd 0x60; 0x13C kind of start, 0x13D CALLSIGN SHOW TIME, 0x13E the call, 0x14B GLYPH (make_main_line.py) */
 #define fade ((void (*)(int, int, int, const u32 *))IMG(0x607A8))
@@ -22,6 +23,7 @@ void chaotic_glyph_c(u16 *fb, int g, int x1, int y, int z, u32 c)
     static u8 cover[GLYPH_WIDE * 6 + 2] WORKROOM;                   /* of a row: 0-64 */
     int w = glyph_w(g) * z;
     if (!w) return;
+    int lit = STYLED && !(c & LIT_C); c = (u16)lt_i(c);          /* without the literal bit: the edges are mixed from it */
     fb += y * SCREEN_W + x1 - w;
     for (int r = 0; r < GLYPH_ROWS * z; r++, fb += SCREEN_W) {
         for (int i = 0; i < w; i++) cover[i] = 0;
@@ -50,7 +52,7 @@ void chaotic_glyph_c(u16 *fb, int g, int x1, int y, int z, u32 c)
         for (int i = 0; i < w; i++) {
             u32 k = cover[i], o;
             if (k >= 62) fb[i] = (u16)c;
-            else if (k > 1) { u32 l = 64 - k; o = fb[i]; fb[i] = (u16)(((o >> 11) * l + (c >> 11) * k) / 64 << 11 | ((o >> 5 & 63) * l + (c >> 5 & 63) * k) / 64 << 5 | ((o & 31) * l + (c & 31) * k) / 64); }
+            else if (k > 1) { u32 l = 64 - k; o = lit ? lt_bg(fb[i], y + r) : fb[i]; fb[i] = (u16)(((o >> 11) * l + (c >> 11) * k) / 64 << 11 | ((o >> 5 & 63) * l + (c >> 5 & 63) * k) / 64 << 5 | ((o & 31) * l + (c & 31) * k) / 64); }
         }
     }
 }
@@ -65,7 +67,7 @@ int chaotic_park_sign(u16 *fb, int x, int y)
 {
     int g = chaotic_glyph_picked();
     if (!g) g = GLYPH_PARK + 2;
-    if (fb) chaotic_glyph(fb, g, x + glyph_w(g) / 2, y, 1);
+    if (fb) chaotic_glyph_c(fb, g, x + glyph_w(g) / 2, y, 1, STYLED ? lt_ib(WHITE) | LIT_C : WHITE);      /* the bar's ink, not the page's: STRATA's and TINT's differ */
     return g;
 }
 
@@ -74,7 +76,7 @@ int chaotic_park_sign(u16 *fb, int x, int y)
 int chaotic_tag_glyph(u16 *fb, int g, int x, int y)
 {
     int w = glyph_w(g) * 2;
-    if (fb) chaotic_glyph(fb, g, x + w, y, 2);
+    if (fb) chaotic_glyph_c(fb, g, x + w, y, 2, WHITE | LIT_C);
     return w;
 }
 
@@ -89,7 +91,7 @@ static void splash(u16 *fb, int cx, int cy, int w, int h, int z)
     for (int i = 0; i < 10 && who[i] >= ' ' && who[i] < 127; i++) { t[i] = who[i]; if (t[i] != ' ') n = i + 1; }
     if (n) {
         int px = cx - w / 2, py = cy - T;
-        draw_text(fb, t, n, T, T, WHITE, 0, px, py, 1, 0, 1);
+        draw_text(fb, t, n, T, T, WHITE | LIT_C, LIT_C, px, py, 1, 0, 1);
         for (int y = py - 4; y < py + 2 * T; y++) for (int x = px - 4; x < px + w; x++) {
             u16 *p = fb + y * SCREEN_W + x;
             if (!*p) continue;
@@ -98,11 +100,11 @@ static void splash(u16 *fb, int cx, int cy, int w, int h, int z)
         if (x1 >= 0) {
             int bw = x1 - x0 + 1, bh = y1 - y0 + 1, s = T * w / bw, v = T * h / bh;
             if (v < s) s = v;
-            draw_text(fb, t, n, s, s, WHITE, 0, cx - bw * s / T / 2 - (x0 - px) * s / T, cy - bh * s / T / 2 - (y0 - py) * s / T, 1, 0, 1);
+            draw_text(fb, t, n, s, s, WHITE | LIT_C, LIT_C, cx - bw * s / T / 2 - (x0 - px) * s / T, cy - bh * s / T / 2 - (y0 - py) * s / T, 1, 0, 1);
         }
     }
     int up = cy - h / 2 - 4 * z - gh;
-    if (g) chaotic_glyph(fb, g, cx + glyph_w(g) * z / 2, up < 4 ? cy + h / 2 + 4 * z : up, z);
+    if (g) chaotic_glyph_c(fb, g, cx + glyph_w(g) * z / 2, up < 4 ? cy + h / 2 + 4 * z : up, z, WHITE | LIT_C);           /* on black in every style */
 }
 
 /* power-up, MAIN has just answered (0x43090, one of the settings Yaesu takes from it): the call at once, not a second later and small as his */

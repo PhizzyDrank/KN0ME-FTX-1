@@ -1,6 +1,6 @@
 /* Built by tools/dev/make_freq_colors.py from freq_palette (freq/digits.c): the ICOM meters past S9 follow
  * the VFO's digit colour.  Per entry: figures, lit, unlit. */
-#define TINT_OF(s) ((s) == 20 ? 15 : (s) < 20 ? (s) % 10 : 10 + ((s) - 20) % 5)      /* freq.h COLOR_OF, but PLASMA a row of its own */
+#define TINT_OF(s) ((s) == 30 ? 9 : (s) == 31 ? 12 : (s) == 20 ? 15 : (s) < 20 ? (s) % 10 : 10 + ((s) - 20) % 5)      /* freq.h COLOR_OF, but PLASMA a row of its own */
 static const u16 TINT[16][3] = {
     {0x633F, 0x7D5F, 0x1906},     /* blue */
     {0x6D5F, 0x95FF, 0x1926},     /* white: ice blue */

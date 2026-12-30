@@ -4,6 +4,7 @@
  * 70/GEN, its general coverage, is dark then) and whether the red frame is
  * round it (bit 4). */
 #include "stock.h"
+#include "light.h"
 
 #define CB_X 525
 #define CB_Y 359
@@ -22,7 +23,7 @@ static void label(u16 *fb, int x, int y, const char *t)
 {
     u16 g[8]; int n = 0;
     while (*t && n < 8) g[n++] = (u8)*t++;
-    draw_text(fb, g, n, 25, 25, 0xFFFF, fb[(y + 25) * SCREEN_W + x + 8], x + 0x37, y + RD_LABEL_DY, 0, 0, 1);    /* white on the key */
+    draw_text(fb, g, n, 25, 25, 0xFFFF, fb[(y + 25) * SCREEN_W + x + 8] | (STYLED ? LIT_C : 0), x + 0x37, y + RD_LABEL_DY, 0, 0, 1);    /* white on the key */
 }
 typedef void (*frame_t)(u16 *fb, int y, int x, int w, int h, int t, u32 c);
 #define frame ((frame_t)IMG(0x63480))                    /* Yaesu's lit-key frame: 3 px, 0xF980 */

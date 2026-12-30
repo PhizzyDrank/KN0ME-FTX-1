@@ -94,13 +94,13 @@ class TextHLE:
             if self.record:
                 self.calls.append((text, x, y, size, line, fg & 0xFFFF, align))
             try:
-                self.draw(uc, fb, text, x, y, size, line, fg & 0xFFFF, align)
+                self.draw(uc, fb, text, x, y, size, line, fg & 0xFFFF, align, bg & 0xFFFF)
             except Exception:
                 pass
         uc.reg_write(UC_ARM_REG_R0, 0)
         self.core._goto(uc, uc.reg_read(UC_ARM_REG_LR))
 
-    def draw(self, uc, fb, text, x, y, size, line, fg, align):
+    def draw(self, uc, fb, text, x, y, size, line, fg, align, bg=0):
         if not text.strip() or not (0x60000000 <= fb < 0x60A00000):
             return
         f = self.font(max(6, round(size * SCALE)))
@@ -136,6 +136,7 @@ class TextHLE:
         rows = cy1 - cy0
         off0 = fb + 2 * (cy0 * W + cx0)
         px = np.frombuffer(bytes(uc.mem_read(fb + 2 * cy0 * W, 2 * W * rows)), "<u2").reshape(rows, W)[:, cx0:cx1].astype(np.uint32)
+        if bg: px[(px == 0) & (a[..., 0] > 0)] = bg      # over nothing the edges are mixed with the background the caller names, as in the radio
         cur = np.stack([((px >> 11) & 31) * 255 / 31, ((px >> 5) & 63) * 255 / 63, (px & 31) * 255 / 31], 2)
         out = (cur * (1 - a) + col * a).round().astype(np.uint32)
         v = (((out[..., 0] * 31 // 255) << 11) | ((out[..., 1] * 63 // 255) << 5) | (out[..., 2] * 31 // 255)).astype("<u2")

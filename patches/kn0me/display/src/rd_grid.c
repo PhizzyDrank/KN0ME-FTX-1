@@ -6,7 +6,7 @@
  * Cells and areas are image data (tools/redesign.py, BYTES); the digit places and the ATT labels' offsets are RAM .data,
  * unpacked at boot, so they are set here, from chaotic_topbar, before the home screen is first drawn and
  * whenever something put them back. */
-#include "stock.h"
+#include "light.h"
 
 typedef void (*sprite_t)(u16 *fb, int y, int x, const void *desc);
 #define sprite ((sprite_t)IMG(0x62818))
@@ -50,6 +50,7 @@ void chaotic_rd_att_edge(u16 *fb, int y, int x, int d, int round)
     static const u8 A[3][3] = {{0, 3, 13}, {3, 16, 16}, {13, 16, 16}};   /* sixteenths kept, from the corner in */
     for (int r = 0; r < 3; r++) for (int i = 0; i < 3; i++) for (int b = 0; b < 2; b++) {
         int k = round ? A[r][i] : 16, yy = b ? 68 - r : r; u32 c = ATT_COLUMN[yy];
+        if (STYLED) { fb[(y + yy) * SCREEN_W + x + d * i] = (u16)LT->mixc(LT->page(y + yy), lt_key(yy, 68), k * 31 / 16); continue; }
         fb[(y + yy) * SCREEN_W + x + d * i] = (u16)((((c >> 11) * k >> 4) << 11) | ((((c >> 5) & 63) * k >> 4) << 5) | ((c & 31) * k >> 4));
     }
 }
@@ -61,8 +62,8 @@ void chaotic_rd_att_bg(u16 *fb, int y, int x, const void *desc)
     if (!cells) return;
     int x0 = cells[0][0], x1 = cells[3][0] + cells[3][2];
     fill_rect(fb, 0, y, 0, 440, 69);
-    for (int i = 0; i < 69; i++) fill_rect(fb, ATT_COLUMN[i], y + i, x0, x1 - x0, 1);
-    for (int i = 1; i < 4; i++) fill_rect(fb, ATT_LINE, y, cells[i][0], 1, 69);
+    for (int i = 0; i < 69; i++) fill_rect(fb, STYLED ? lt_key(i, 68) | LIT_C : ATT_COLUMN[i], y + i, x0, x1 - x0, 1);
+    for (int i = 1; i < 4; i++) fill_rect(fb, STYLED ? lt_s(ATT_LINE) | LIT_C : ATT_LINE, y, cells[i][0], 1, 69);
     chaotic_rd_att_edge(fb, y, x0, 1, 1); chaotic_rd_att_edge(fb, y, x1 - 1, -1, !(y == 146 && chaotic_dv_joined()));
 }
 
@@ -89,6 +90,7 @@ void chaotic_rd_face(u16 *fb, int y, int x, int w, int h)
         int k = i * 256 / (h - 1), in = (i == 0 || i == h - 1) ? 2 : (i == 1 || i == h - 2) ? 1 : 0;
         u16 c = RGB(56 - (38 * k >> 8), 58 - (39 * k >> 8), 65 - (43 * k >> 8));
         if (i == 1) c = RGB(92, 96, 106);
+        if (STYLED) { fill_rect(fb, (i == 1 ? HD_LIT_L : lt_key(i, h)) | LIT_C, y + i, x + in, w - 2 * in, 1); continue; }
         fill_rect(fb, c, y + i, x + in, w - 2 * in, 1);
     }
 }
@@ -102,6 +104,7 @@ void chaotic_key_face(u16 *fb, int y, int x, int w, int h)
 {
     for (int i = 0; i < h; i++) {
         int k = i * 256 / (h - 1), in = (i == 0 || i == h - 1) ? 2 : (i == 1 || i == h - 2) ? 1 : 0;
+        if (STYLED) { fill_rect(fb, lt_key(i, h) | LIT_C, y + i, x + in, w - 2 * in, 1); continue; }
         fill_rect(fb, i ? RGB(56 - (38 * k >> 8), 58 - (39 * k >> 8), 65 - (43 * k >> 8)) : RGB(92, 96, 106), y + i, x + in, w - 2 * in, 1);
     }
 }

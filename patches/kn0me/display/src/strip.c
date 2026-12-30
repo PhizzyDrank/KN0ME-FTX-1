@@ -2,7 +2,7 @@
  * beacon, the tone mode and +-, faced and joined as the mode and width keys are.  Until then words: beside the band tag in single, packed
  * against the mode key in dual, two rows in the middle in stacked.  Single: rd_filter.c puts them left of the width and shift keys.
  * Dual and stacked: here, from Yaesu's tag routine (hook_lamps.S) in the refresh that changes them, and every UI tick, where somebody cut them. */
-#include "stock.h"
+#include "light.h"
 #define R3 __attribute__((section(".text3")))
 #define RD3 __attribute__((section(".rodata3")))
 #define static static RD3
@@ -17,11 +17,12 @@ R3 void chaotic_icon(u16 *fb, int i, int x, int y, u32 c)       /* onto what is 
 {
     const u8 *q = IC_PX + IC[i].at;
     int w = IC[i].w;
+    c = lt_i(c);
     for (int k = 0; k < 16 * w; k++) {
         int a = q[k >> 1] >> (k & 1 ? 4 : 0) & 15;
         if (!a) continue;
         u16 *p = &fb[(y + k / w) * SCREEN_W + x + k % w];
-        int b = a == 15 ? 0 : *p, r = b >> 11, g = b >> 5 & 63, l = b & 31;
+        int b = a == 15 ? 0 : (int)lt_bg(*p, y + k / w), r = b >> 11, g = b >> 5 & 63, l = b & 31;
         *p = (u16)(r + ((int)(c >> 11) - r) * a / 15) << 11 | (u16)(g + ((int)(c >> 5 & 63) - g) * a / 15) << 5 | (u16)(l + ((int)(c & 31) - l) * a / 15);
     }
 }
@@ -96,7 +97,7 @@ R3 int chaotic_row_icon(int id, int first)
 }
 
 /* ---- dual (its two halves' mode keys at x 320 and 720) and stacked (720, one over the other) */
-#define HD_LIT 0x5B0D                                           /* a face's top highlight row (rd_filter.c) */
+#define HD_LIT (STYLED ? HD_LIT_L : 0x5B0D)                                           /* a face's top highlight row (rd_filter.c) */
 static struct { u8 on, layout; u16 tags; short x, x1, y, min; } sd[3];      /* left / upper, right / lower; 2: single */
 R3 int chaotic_strip_left(int x)       /* the left edge of our boxes when they stand at x in the upper header, else 0 (rd_filter.c, stale) */
 {

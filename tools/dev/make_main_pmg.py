@@ -15,6 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / 'tools/dev'), str(ROOT / 'emulator/rxmain')]
 from make_main_meters import SPA, AMP, BLOCK, PO_RANGE, SWR_VAR, VDD_OWN, AMMETER, TEXT_COLOR, VOLTS            # noqa: E402
+STYLE_AT, OPTS, LOOKB = 0x5098, 0x4E95, 0xFFFBF100      # LOOKB: r9 = STYLE << 1 | METER LOOK's bit 0 << 5, its bit 1 << 7 (r10 used); on its own, this block is full #                                                                                    # make_main_custom.py
 import make_main_safe as SAFE                                                                            # noqa: E402
 FLASH, BASE = 0xFFE80000, 0xFFF98000
 ENTRY = {n: BASE + 4 * i for i, n in enumerate(('FRAME', 'KNOB', 'PRESS', 'CARDS'))}      # bra.a each
@@ -251,7 +252,7 @@ prog = [
     # ---- every frame with the PMG layout, before it is compared: r1 = it, r2 = the last one sent (what is chosen here goes out: the link
     # loses none, make_main_link.py).  Data 0x9B = 0xC0 | on the air << 5 | the filled columns; 0x9C = a part, 0x9D-0xA1 = its five bytes:
     #   0-19   column = part / 4: ten letters of the name in two; two more, mode | tone << 5, shift << 6 | channel >> 8, channel; the tone's figures, four, packed
-    #   0x20   PO, SWR, ALC, COMP, ID;  0x21   VDD, TEMP, AMMETER << 7, T-COLOR << 4, AMMETER without its gauge << 6: our meter block has no room on this page (make_main_meters.py)
+    #   0x20   PO, SWR, ALC, COMP, ID;  0x21   VDD, TEMP, AMMETER << 7, T-COLOR << 4, AMMETER without its gauge << 6 | STYLE << 1 | METER LOOK in bits 5 and 7 (a step of one alone would not go: TRY): our meter block has no room on this page (make_main_meters.py)
     # A name part when the last was a reading, else a reading that moved, else a name part, else what stands there
     lab('CARDSX'), push(1, 3), push(6, 11), mov(1, 6), mov(2, 7), b('726b9e00'),                       # r11 = data 0x9D
     lb(7, 1, 1), cmpi(1, 4), ('beq', 'ca1'), call('FOLLOW'), *sti(LEFT, ROUNDS), *sti(PART, 0), *sti(FORCE, 3),
@@ -291,7 +292,7 @@ prog = [
     lab('ma4'), imm(9, 1), li(10, SENTM), ('bra', 'TRY'),
     lab('MB'), *ld(1, BLOCK + 2), *ld(2, BLOCK + 8), *ld(3, SPA), cmpi(3, 0), ('beq', 'mb1'), *ld(2, AMP + 10), *ld(3, VDD_OWN), cmpi(3, 0), ('bne', 'mb1'), *ld(1, AMP + 8), b('7611f800'), b('6881'),        # x 248 / 256: the amplifier's volts (make_main_meters.py)
     lab('mb1'), b('7ea2'), *ld(2, SENTM + 5), call(VOLTS), cmp(1, 2), ('beq', 'mb2'), *ld(3, FORCE), b('7813'), sb(3, 14), lab('mb2'), b('7eb2'),        # the average, one step too: FORCE's bit 1 lets it out
-    *ld(3, AMMETER), mov(3, 5), shl(3, 7), andi(5, 2), shl(5, 5), *ld(4, TEXT_COLOR), shl(4, 4), imm(9, 2), li(10, SENTM + 5),
+    *ld(3, AMMETER), mov(3, 5), shl(3, 7), andi(5, 2), shl(5, 5), *ld(4, TEXT_COLOR), shl(4, 4), call(LOOKB), orr(9, 5), imm(9, 2), li(10, SENTM + 5),
     # r1-r5 into the part if one moved by two or more, or it is forced (r9 = its bit); one that did not goes as it went last (r10)
     lab('TRY'), *[sb(k, 11, k - 1) for k in range(1, 6)], ('', bytes([0xC7, 0x69, 0x9D])), *ld(4, FORCE), andr(9, 4), mov(4, 5), mov(11, 3), imm(15, 5),
     lab('tr1'), lb(3, 1), lb(10, 2), cmpi(4, 0), ('bne', 'tr2'), mov(1, 14), sub(2, 14), addi(14, 1), cmpi(14, 3), ('bgeu', 'tr2'), sb(2, 3), ('bra', 'tr3'),
@@ -346,6 +347,8 @@ def main(show=False):
     for key, was, name in ((0x303, K_BAND, 'KBAND'), (0x304, K_MODE, 'KMODE')):
         a = KEYS + 4 * key; assert struct.unpack_from('<I', v5, a - FLASH)[0] == was
         runs.append(['0x%08X' % a, struct.pack('<I', was).hex(), struct.pack('<I', at[name]).hex()])
+    lk = b''.join(v if k == '' else bytes([0xFB, int(k[2:]) << 4 | 2]) + struct.pack('<I', v) for k, v in [*ld(10, OPTS), mov(10, 9), andi(9, 1), shl(9, 5), andi(10, 2), shl(10, 6), orr(10, 9), *ld(10, STYLE_AT), shl(10, 1), orr(10, 9), RET])
+    assert v5[LOOKB - FLASH:][:len(lk)] == b'\xff' * len(lk) and LOOKB + len(lk) <= 0xFFFBF200; runs.append(['0x%08X' % LOOKB, (b'\xff' * len(lk)).hex(), lk.hex()])
     runs.append(['0x%08X' % BASE, (b'\xff' * len(code)).hex(), code.hex()])
     (ROOT / 'patches/kn0me/main/130_pmg.json').write_text(json.dumps({'name': 'PMG: channels linked to MEM, and their picker (MAIN)',
         'description': 'Built by tools/dev/make_main_pmg.py.', 'runs': runs}, indent=1) + '\n')

@@ -13,7 +13,7 @@
  * trace is drawn on, and only when the screen is drawn anew.  So this costs nothing while the trace runs (in EXPAND,
  * one pixel looked at per update).  A new look, by the FUNC knob at home,
  * paints the grid again at the next update of the trace, with what the painter was last given (chaotic_grid_paint). */
-#include "stock.h"
+#include "light.h"
 
 #define RGB(r, g, b) ((u32)((r) >> 3 << 11 | (g) >> 2 << 5 | (b) >> 3))
 #define QUIET   RGB(40, 42, 48)
@@ -38,6 +38,17 @@ static u8 again, painted;                      /* to be painted again; the paint
 static int args[5];                            /* its last ones for the flat scope (kind 0, or 1 in MULTI) */
 static u16 *trace, *gfb;                       /* where the trace's first update after that painting drew; the grid's layer */
 
+/* light: a pane, and the darker a line the brighter it was */
+LCODE static u32 lc(u32 c)
+{
+    if (!STYLED) return c;
+    if (c == NAVY) return lt_pane() | LIT_C;
+    static const u8 K[11] LDATA = {0, 4, 6, 8, 10, 12, 13, 14, 16, 17, 19};
+    int r = (c >> 11) * 8, g = (c >> 5 & 63) * 4, b = (c & 31) * 8, m = r > g ? r : g, k = chaotic_grid_look;
+    if (b > m) m = b;
+    m = m > 159 ? 10 : m >> 4;
+    return LT->mixc(lt_pane(), k == 6 ? RGB(24, 84, 186) : k == 7 ? RGB(196, 92, 0) : k == 8 || k == 2 ? LT->trace(0, (int)LT->d) : lt_i(0xFFFF), K[m]) | LIT_C;
+}
 /* c * k / 256 each, ordered dither (4x4 Bayer), as bands.c's */
 static u16 glow(int x, int y, int t, int line)
 {
@@ -49,7 +60,7 @@ static u16 glow(int x, int y, int t, int line)
         v += (ink[i] * 256 - v) * line >> 8;
         c[i] = i == 1 ? (v + d * 64) >> 10 : (v + d * 128) >> 11;
     }
-    return (u16)(c[0] << 11 | c[1] << 5 | c[2]);
+    return (u16)lc((u32)(c[0] << 11 | c[1] << 5 | c[2]));
 }
 
 /* columns x0 to x1 of row y: the dither repeats every 4, so four colours do */
@@ -79,7 +90,8 @@ void chaotic_grid_look_tick(void)
     if (!METER_BLOCK()) return;
     int k = (FRAME(0x89) & 3) | (FRAME(0x86) >> 5 & 1) << 2 | (FRAME(0x88) >> 3 & 1) << 3;
     chaotic_grid_look = (u8)(k > 8 ? 0 : k);
-    u16 n = (u16)(chaotic_grid_look | (chaotic_grid_look == 8 ? dcolor() << 4 : 0));
+    if (STYLED && !chaotic_grid_look) chaotic_grid_look = 9;        /* Yaesu's own, on the pane */
+    u16 n = (u16)(chaotic_grid_look | (chaotic_grid_look == 8 ? dcolor() << 4 : 0) | STYLED << 9);
     if (n != sig) { if (sent) again = 1; sig = n; }
     sent = 1;
 }
@@ -113,25 +125,26 @@ void chaotic_grid_redo(u16 *dst)
 void chaotic_grid_v(u16 *fb, int y, int x, int h, int n)
 {
     int k = chaotic_grid_look;
-    if (!n) { top = (u16)y; mark = (u16)x; rows = (u8)h; gfb = fb; if (k == 8) water = water_colour(); }
-    if (k == 1 || k >= 7) { fill_rect(fb, k == 1 ? QUIET : k == 7 ? AMBER : water, y, x, 1, h); return; }
-    if (k == 3) { fill_rect(fb, MARK, y + 1, x, 1, 4); return; }
+    if (!n) { top = (u16)y; mark = (u16)x; rows = (u8)h; gfb = fb; if (k == 8) water = water_colour(); if (STYLED) fill_rect(fb, lt_pane() | LIT_C, y, LINE_X0, LINE_X1 + 1 - LINE_X0, h); }
+    if (k == 9) { fill_rect(fb, lc(RTICK), y, x, 1, h); return; }
+    if (k == 1 || k >= 7) { fill_rect(fb, lc(k == 1 ? QUIET : k == 7 ? AMBER : water), y, x, 1, h); return; }
+    if (k == 3) { fill_rect(fb, lc(MARK), y + 1, x, 1, 4); return; }
     if (k == 5) return;
     if (k == 4) {
         if (!n)
             for (int i = 0; i <= 100; i++) {
                 int t = i % 10 ? i % 5 ? 3 : 7 : 12;
-                fill_rect(fb, i % 10 ? RTICK : MAJOR, y, LINE_X0 + i * (LINE_X1 - LINE_X0) / 100, 1, t < h ? t : h);
+                fill_rect(fb, lc(i % 10 ? RTICK : MAJOR), y, LINE_X0 + i * (LINE_X1 - LINE_X0) / 100, 1, t < h ? t : h);
             }
         return;
     }
     if (k == 6) {
         if (!n) {
-            fill_rect(fb, NAVY, y, LINE_X0, LINE_X1 + 1 - LINE_X0, h);
+            fill_rect(fb, lc(NAVY), y, LINE_X0, LINE_X1 + 1 - LINE_X0, h);
             for (int r = 0; r < h; r += 8)
-                for (int c = LINE_X0; c <= LINE_X1; c += 8) fb[(y + r) * SCREEN_W + c] = DOT;
+                for (int c = LINE_X0; c <= LINE_X1; c += 8) fb[(y + r) * SCREEN_W + c] = (u16)lc(DOT);
         }
-        fill_rect(fb, STEEL, y, x, 1, h);
+        fill_rect(fb, lc(STEEL), y, x, 1, h);
         return;
     }
     for (int r = 0; r < h; r++) {
@@ -145,13 +158,14 @@ void chaotic_grid_v(u16 *fb, int y, int x, int h, int n)
 void chaotic_grid_h(u16 *fb, int y, int x, int w, int n)
 {
     int k = chaotic_grid_look;
-    if (k == 1 || k >= 6) { fill_rect(fb, k == 1 ? QUIET : k == 6 ? STEEL : k == 7 ? AMBER : water, y, x, w, 1); return; }
-    if (k == 3 || k == 4) { if (!n) fill_rect(fb, k == 3 ? QUIET : RTICK, top, x, w, 1); return; }
+    if (k == 1 || k >= 6) { fill_rect(fb, lc(k == 1 ? QUIET : k == 6 ? STEEL : k == 7 ? AMBER : water), y, x, w, 1); return; }
+    if (k == 3 || k == 4) { if (!n) fill_rect(fb, lc(k == 3 ? QUIET : RTICK), top, x, w, 1); return; }
     if (k == 5) {
         int r = rows ? (y - top) * 256 / rows : 0;
-        fill_rect(fb, RGB(30 + 42 * r / 256, 32 + 44 * r / 256, 38 + 50 * r / 256), y, x, w, 1);
+        fill_rect(fb, lc(RGB(30 + 42 * r / 256, 32 + 44 * r / 256, 38 + 50 * r / 256)), y, x, w, 1);
         return;
     }
+    if (k == 9) { fill_rect(fb, lc(RTICK), y, x, w, 1); return; }
     int r = y - top;
     glow_row(fb, y, x, x + w, r * r * 256 / (rows * rows), 72);
 }

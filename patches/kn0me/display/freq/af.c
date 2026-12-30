@@ -1,6 +1,6 @@
 /* A-COLOR: the colours of the two audio windows, AF-FFT with its waterfall and the OSCILLOSCOPE (MULTI), and the spectrum in the
  * filter's picture.  0 = Yaesu's own, 1-16 = its own colours (af_pal, below), 17 = WHITE; a
- * setting of its own, sent by MAIN in frame data 0x86, with AF BARS in bit 7.  Yaesu's painters read their shades from the image, which runs
+ * setting of its own, sent by MAIN in frame data 0x86, with two bits of VISUALIZER's in 6 and 7.  Yaesu's painters read their shades from the image, which runs
  * from RAM: they are written once per change, nothing is added while drawing but two loads per row (hook.S).
  * Its own sixteen:
  * five shades each, weak to strong, from near black through the colour to near white, and the filter's flat fill, which the
@@ -10,6 +10,7 @@
 #define FAR     __attribute__((section(".af"), noinline))
 #define FILTER  ((u16 *)IMG(0xD90C0))           /* the filter's spectrum by row, from the top: 44 shades */
 #define FALL    ((u16 *)IMG(0xD2808))           /* the AF waterfall, strong to weak: 32 shades */
+#define RING    ((u16 *)0x609253B4u)             /* the AF-FFT's waterfall: 86 lines of 391 pixels (scope.c, ring_colour) */
 #define TABLE   ((u16 *)0x60924E8Cu)            /* ... by level, worked out by his 0xCD7DC */
 #define WHITE   17
 
@@ -38,7 +39,8 @@ const af_colour af_pal[WHITE] __attribute__((section(".more.data"))) = {
     { { 0x0000, 0x4208, 0x8C71, 0xD69A, 0xFFFF }, 0xFFFF, "WHITE" }
 };
 
-FAR u32 af_shade(int c, int i)                  /* c = the setting; i = 0 (strong) to 63 */
+__attribute__((section(".tiles.text"), noinline)) u32 af_shade(int c, int i) { return LIGHT ? LT->sig(1, c, i) : af_dark(c, i); }
+FAR u32 af_dark(int c, int i)                  /* c = the setting; i = 0 (strong) to 63 */
 {
     if (!c) return his[44 + i / 2];
     const u16 *a = &af_pal[c - 1].shade[(63 - i) >> 4];
@@ -54,17 +56,28 @@ FAR u32 af_shade(int c, int i)                  /* c = the setting; i = 0 (stron
 __attribute__((section(".af"), noinline, target("arm"))) void af_table(u16 *t)          /* his `bl` comes straight here */
 {
     ((void (*)(u16 *))IMG(0xCD7DC))(t);
-    if (shown == 0 || shown == 255) return;
+    if (!LIGHT && (shown == 0 || shown == 255)) { no_hole(t, 0x100); return; }
     for (int i = 0; i <= 0x81; i++) t[i] = (u16)af_shade(shown, 63);
     for (int i = 0xFB; i < 0x100; i++) t[i] = FALL[0];
+    no_hole(t, 0x100);
+}
+
+__attribute__((section(".tiles.text"), noinline)) static void lit(int c)          /* a light set's own */
+{
+    for (int i = 0; i < 44; i++) FILTER[i] = (u16)LT->sig(1, c, 6 + i * 48 / 44);
+    for (int i = 0; i < 32; i++) FALL[i] = (u16)LT->sig(1, c, 2 * i);
+    for (int i = 0; i < 40; i++) af_bars[i] = (u16)LT->sig(1, c, i * 34 / 40);
+    af_osc = (u16)LT->trace(1, c);
 }
 
 /* c = data 0x86 of a frame with our block: from the digit painter's hook, before anything of this frame is drawn */
 FAR void af_take(u32 c)
 {
-    c &= 0x1F;                                                          /* bit 7: AF BARS, 6: DV METER off, display/src */
+    c &= 0x1F;                                                          /* bits 6, 7: VISUALIZER's, display/src/visual.inc */
     if (c > WHITE) c = 0;
-    if (c == shown) return;
+    static u8 lset_was __attribute__((section(".af.data")));
+    if (c == shown && lset_was == STYLED) return;
+    lset_was = (u8)STYLED;
     if (shown == 255) {
         for (int i = 0; i < 44; i++) his[i] = FILTER[i];
         for (int i = 0; i < 32; i++) his[44 + i] = FALL[i];
@@ -75,5 +88,6 @@ FAR void af_take(u32 c)
     for (int i = 0; i < 32; i++) FALL[i] = c ? (u16)af_shade((int)c, 2 * i) : his[44 + i];
     for (int i = 0; i < 40; i++) af_bars[i] = c == WHITE ? 0xFFFF : c ? (u16)af_shade((int)c, i < 29 ? 2 + i * 38 / 29 : 40) : 0x529B;
     af_osc = (u16)f;
-    af_table(TABLE);
+    if (LIGHT) lit((int)c);
+    ring_keep(TABLE, 1); af_table(TABLE); ring_colour(TABLE, 1, RING, RING + 86 * 391);
 }

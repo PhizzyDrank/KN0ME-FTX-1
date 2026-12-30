@@ -7,6 +7,7 @@ shared interpreter lock.  Protocol over a multiprocessing Pipe:
   ('signals', on[, (tx, fixed)]) -> 'ok'  (meter stand-in, signals.py)
   ('optima', on)                 -> 'ok'  (SPA-1 amplifier attached or not, spa1.py)
   ('supply', volts)              -> 'ok'  (what MAIN's supply input reads, adc.py)
+  ('mem', reads, writes)         -> bytes read, after the (address, value) writes (MAIN's RAM)
   ('air', state or None)         -> no reply (the station on the air, air.py)
   ('quit',)
 Started with a snapshot path as argv[4], it resumes from that instead of booting.
@@ -70,6 +71,9 @@ def serve(conn, main_image, rxvm_dir, snap=None):
         elif msg[0] == 'supply':
             vm.adc.supply(msg[1])
             conn.send('ok')
+        elif msg[0] == 'mem':
+            for a, v in msg[2]: vm.cpu.lib.rxc_write8(a, v)
+            conn.send(bytes(vm.cpu.lib.rxc_read8(a) for a in msg[1]))
         elif msg[0] == 'air':
             import air
             air.attach(vm, dsp, msg[1])
@@ -133,6 +137,9 @@ class MainProcess:
 
     def supply(self, volts):
         self.conn.send(('supply', float(volts))); return self.conn.recv()
+
+    def mem(self, reads=(), writes=()):
+        self.conn.send(('mem', tuple(reads), tuple(writes))); return self.conn.recv()
 
     def air(self, st):
         self.conn.send(('air', st))

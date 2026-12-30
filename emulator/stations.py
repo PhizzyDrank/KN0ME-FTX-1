@@ -257,7 +257,7 @@ class Stations:
         return np.clip(182 - up, 0, 254).astype(np.uint8).tobytes()
 
     def audio(self, rng, t, k):
-        """One receiver's audio: 199 bytes of spectrum, 199 of wave."""
+        """One receiver's audio: 199 bytes of spectrum; its wave, 64 at rest."""
         rx = self.rx[k]
         bins = (np.arange(NBINS) + .5) * AF_HZ
         s, part = self.strength(t), self.through(rx)
@@ -311,7 +311,7 @@ class Stations:
             if y > .01:
                 wave += y * np.sin(2 * math.pi * x * when + i)
         wave = wave / max(1.0, np.abs(a).sum() / 2.2) * 46 + hiss * 40 * (noise - .5)
-        return spectrum.tobytes(), np.clip(64 - wave, 2, 126).astype(np.uint8).tobytes()
+        return spectrum.tobytes(), np.clip(64 - wave, 2, 126)
 
     def tick(self, now, rng, dma, gic, write, mic=False):
         """Every block of the scope (scope_feed.py), on the display's clock."""
@@ -326,7 +326,9 @@ class Stations:
         if not mic and w.get(DMA_AUDIO + 0x28, 0) & 1:
             n = w.get(DMA_AUDIO + 8, 0)
             (f0, w0), (f1, w1) = self.audio(rng, t, 0), self.audio(rng, t, 1)
-            write(w[DMA_AUDIO + 4], (b'\1\0\0\0' + f0 + f1 + w0 + w1).ljust(n, b'\0')[:n])
+            z = 2 * (w1 if self.focus else w0) - 2                   # one wave for both, the receiver in focus's: a low and a high per column, 126 at rest (as microphone())
+            pairs = np.sort(np.stack([z, np.append(z[1:], z[-1])], 1), 1).astype(np.uint8).tobytes()
+            write(w[DMA_AUDIO + 4], (b'\1\0\0\0' + f0 + f1 + pairs).ljust(n, b'\0')[:n])
             gic.pend(AUDIO_INT)
 
     # ---- in words, for the window -------------------------------------------

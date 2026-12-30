@@ -9,6 +9,7 @@
  * The picker is a page of FUNC (page byte 4): func_list.c hands it over, and with it everything that closes FUNC.
  * Only what changed is drawn: one record, as the buffers are copied after each flip. */
 #include "stock.h"
+#include "light.h"
 #define RGB(r, g, b) ((u16)(((r) >> 3) << 11 | ((g) >> 2) << 5 | (b) >> 3))
 #define WHITE   0xFFFF
 #define RED     0xF800                    /* on the air, as Yaesu's */
@@ -22,6 +23,7 @@
 #define RULE    RGB(44, 48, 53)
 #define FIVE static __attribute__((noinline, section(".text5.pmg")))        /* .more5 (payload.ld) */
 void chaotic_sf_text(u16 *fb, int right, int y, const char *s, u32 c);      /* bands.c */
+extern u8 chaotic_tints; void chaotic_box_again(void);      /* custom.c, func_list.c */
 extern u16 chaotic_amber;                 /* T-COLOR (custom.c) */
 int chaotic_send_raw(int press, int widget, int r2);     /* hook.S */
 
@@ -30,7 +32,7 @@ static void text(u16 *fb, const char *s, int n, int size, u16 c, int x, int y, i
     u16 o[24];
     if (n > 24) n = 24;
     for (int i = 0; i < n; i++) o[i] = (u8)s[i];
-    if (n) draw_text(fb, o, n, size, size, c, fb[(y + size / 2) * SCREEN_W + x], x, y, align, 0, 1);      /* edges mixed with the row, freshly painted: draw_text only knows what it is told */
+    if (n) draw_text(fb, o, n, size, size, c, fb[(y + size / 2) * SCREEN_W + x] | (STYLED && fb[(y + size / 2) * SCREEN_W + x] ? LIT_C : 0), x, y, align, 0, 1);      /* edges mixed with the row, freshly painted: draw_text only knows what it is told */
 }
 static int len(const char *s) { int n = 0; while (s[n]) n++; return n; }
 #define WORD(fb, s, size, c, x, y, al) text(fb, s, len(s), size, c, x, y, al)
@@ -133,6 +135,7 @@ FIVE int fit(const u8 *s, int max, int room)
 static const u8 BAYER[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
 static u32 face_w(int y, int sel, int k)                          /* two pixels of it, y from the row's top; k: the first or the second word of four */
 {
+    if (STYLED) { u32 v = lt_key(y, ROW_H); if (sel) v = LT->mixc(v, lt_litkey(y, ROW_H), 7); return v * 0x10001u; }
     int a = sel ? 62 : 38, z = sel ? 44 : 16;                     /* grey, a shade of blue in the chosen one's */
     u32 v = (u32)((a << 8) - ((a - z) * y * 1170 >> 8)), w = 0;   /* 65536 / 56 */
     for (int i = 0; i < 2; i++) {
@@ -160,11 +163,12 @@ FIVE void rail(u16 *fb, int c, int y, u8 *was, int lit, int top, u16 ink, int se
     if (all) { a = 0; z = RAIL_N; }
     was[0] = (u8)lit; was[1] = (u8)top;
     if (a >= z) return;
+    ink = (u16)lt_i(ink);
     for (int r = -4; r < 8; r++) {
         u32 f[2] = {face_w(y + r, sel, 0), face_w(y + r, sel, 1)};
-        if (r == 1 || r == 2) f[0] = f[1] = LINE_C * 0x10001u;
+        if (r == 1 || r == 2) f[0] = f[1] = (STYLED ? LT->mixc(f[0] & 0xFFFF, lt_i(0xFFFF), 9) : LINE_C) * 0x10001u;
         u32 on = r >= -1 && r <= 4 ? 1 : 0, *p = (u32 *)(fb + (ROWY(c) + y + r) * SCREEN_W + RAIL_X) + a;
-        for (int i = a; i < z; i++) *p++ = i == top - 1 ? TICK_C * 0x10001u : on && i < lit ? ink * 0x10001u : f[i & 1];
+        for (int i = a; i < z; i++) *p++ = i == top - 1 ? lt_i(TICK_C) * 0x10001u : on && i < lit ? ink * 0x10001u : f[i & 1];
     }
 }
 
@@ -319,8 +323,11 @@ void chaotic_pmg_bars(void)
         if (!PEN_DOWN || f[0] != 0x20) hold = 0;
         else if (TICK - hold_t >= LONG) { int w = W_HOLD + hold - 1; hold = 0; chaotic_send_raw(1, w, 0); chaotic_send_raw(0, w, 0); }
     }
+    static u8 tints;                                /* another style or T-COLOR under the knob's banner: the rows at once, and the banner on them again */
+    int other = tints != chaotic_tints; tints = chaotic_tints;
+    if (f[0] == 0x31 && other) { page(f, 1, 0); chaotic_box_again(); }
     if (f[0] != 0x20) { on = 0; return; }           /* something stands over it: whole when it has gone */
-    if (on) page(f, 0, 1);
+    if (on) page(f, other, 1);
 }
 
 /* ---- the picker */
@@ -339,8 +346,9 @@ void chaotic_pmg_bars(void)
 static u8 pk[94] WORKROOM; static u16 pk_amber;
 static const char *const GROUP[4] = {"ALL", "AIR", "144 MHz", "430 MHz"};
 
-static void chev(u16 *fb, int x, int y, int down, u16 c)
+static void chev(u16 *fb, int x, int y, int down, u32 c)
 {
+    if (STYLED) c = lt_i(c) | LIT_C;
     for (int i = 0; i < 14; i++) {
         int h = i >> 1, yy = down ? y + h : y + 6 - h;
         fill_rect(fb, c, yy, x - 14 + i, 1, 4); fill_rect(fb, c, yy, x + 13 - i, 1, 4);

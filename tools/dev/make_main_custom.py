@@ -50,7 +50,7 @@ FADES = ['SUNSET', 'CANDY', 'AURORA', 'CHROME', 'NEON']
 TEXTS = [NAMES[(k + 2) % 10] for k in range(10)] + MORE      # T-COLOR's saved value: 0 is AMBER, the factory byte; 10-14 as they are
 W_TAB = 0x0EA                                        # FUNC list's tabs: 0x0EA + page, a tap straight to that page
 W_DEFAULT = 0x080                                    # the dialogs' DEFAULT key, a widget nobody uses (dialog.c)
-F_COLOR, T_COLOR, A_COLOR, AF_BARS, DV_METER = 0x90, 0x91, 0x9A, 0x9B, 0x9C    # 0x95 is taken: Yaesu has a handler for it
+F_COLOR, T_COLOR, A_COLOR, VISUAL, DV_METER = 0x90, 0x91, 0x9A, 0x9B, 0x9C    # 0x95 is taken: Yaesu has a handler for it
 THEME = 0x9D
 LINE_ID = 0x9E                                       # the picture in the scope's caption row: bits 4-7 of AMMETER's byte (make_main_line.py)
 GLYPH = 0x9F                                         # beside the call sign of its CALL: a saved byte of its own (make_main_line.py); the names in make_glyphs.py
@@ -79,20 +79,31 @@ GRIDS = ['YAESU', 'QUIET', 'HORIZON', 'OPEN', 'RULER', 'LADDER', 'BLUEPRNT', 'AM
 # F-COLOR in the value banner, which has 8 letters (Yaesu's frame): BLU FADE ....
 SHORT = dict(BLUE='BLU', WHITE='WHT', AMBER='AMB', TEAL='TEL', STEEL='STL', YELLOW='YEL', GREEN='GRN', SKY='SKY', VIOLET='VIO', RUBY='RUB',
              LIME='LIM', MINT='MNT', CYAN='CYN')
-F_SHORT = NAMES + [SHORT[n] + ' FADE' for n in NAMES[:9]] + ['RED FADE', 'PLASMA', 'EMBER', 'LIM DARK', 'DARK', 'CYN DARK'] + FADES
+F_MORE = ['RED', 'LIME']                             # 30, 31: solid, palette's 10 and 12; no tile in the dialog, which has 30
+F_SHORT = NAMES + [SHORT[n] + ' FADE' for n in NAMES[:9]] + ['RED FADE', 'PLASMA', 'EMBER', 'LIM DARK', 'DARK', 'CYN DARK'] + FADES + F_MORE
 D_MARKER = 2                                         # Yaesu's too; its knob, at home and in its banner, is ours
 D_COLOR = 3                                          # Yaesu's: a tap opens his dialog; the FUNC knob at home steps it here, as ours
+sys.path.insert(0, str(ROOT / 'tools/light'))
+import make_main_pmg as P                            # noqa: E402  its spelling of single instructions
+import make_main_visual as V                         # noqa: E402
+import sets as LIGHT                                 # noqa: E402  the light theme sets (tools/light/sets.py): names, presets
+STYLE_AT = 0x5098                                    # the style, 0-9: a saved byte no code of Yaesu's names (trial: not proved on the radio)
+import make_main_look as L                            # noqa: E402  LOOK and CUSTOMIZE: the third piece's second half
+from make_main_look import LOOK_AT, SLOTS             # noqa: E402  saved: which look, and what each was left with
+SET = 0x96                                           # LOOK, once STYLE.  AMMETER itself is in SETUP now (make_main_boxes.py)
+SETS = ['DARK'] + [s['name'] for s in LIGHT.STYLES]; assert len(SETS) == len(L.GROUNDS) <= 16      # STYLE's: a look's background
+PALE = LIGHT.PALE                                    # the first light one
 AMPS = ['TX ONLY', 'ALWAYS', 'TX DIGIT', 'ON DIGIT']    # AMMETER, bits 0-1 of its byte: bit 0 on receive too, bit 1 the figure without its gauge
 ITEMS = [(D_COLOR, SCOPE_NAMES, SCOPE, 'KDC'),
-         (F_COLOR, NAMES + [n + ' FADE' for n in NAMES[:9]] + ['RED FADE'] + ['PLASMA', 'EMBER'] + ['LIME DARK', 'DARK', 'CYAN DARK'] + FADES, FREQ, 'KFC'),
+         (F_COLOR, NAMES + [n + ' FADE' for n in NAMES[:9]] + ['RED FADE'] + ['PLASMA', 'EMBER'] + ['LIME DARK', 'DARK', 'CYAN DARK'] + FADES + F_MORE, FREQ, 'KFC'),
          (T_COLOR, TEXTS, TEXT_COLOR, 'KTC'),
          (A_COLOR, ['ORIGINAL', 'ICE', 'COBALT', 'VIOLET', 'MAGENTA', 'ROSE', 'RED', 'FIRE', 'AMBER', 'GOLD', 'LIME', 'EMERALD', 'TEAL', 'DARK',
                    'INFERNO', 'VIRIDIS', 'RAINBOW', 'WHITE'], AUDIO_COLOR, 'KAC'),          # freq/af.c's own
-         (AF_BARS, ['OFF', 'ON'], AUDIO_COLOR, 'KAF'), (DV_METER, ['OFF', 'ON'], AUDIO_COLOR, 'KDV'),
+         (VISUAL, V.NAMES, AUDIO_COLOR, V.KNOB), (DV_METER, ['OFF', 'ON'], AUDIO_COLOR, 'KDV'),
          (0x92, [n for n, _ in RINGS], 0x4B5D, 0xFFF13364),
          (0x93, [n for n, _ in RINGS], 0x4B5F, 0xFFF13377),
          (0x94, [str(n) for n in range(21)], 0x4B4A, 0xFFF1322B),        # LED DIMMER
-         (0x96, AMPS, AMMETER, 'KAM'),
+         (SET, [x[0] for x in L.LOOKS], LOOK_AT, 'KST'),
          (0x97, ['FREQ', 'NAME'], 0, 0xFFF881E6),                         # SQ9PD's MEM DISPLAY
          (0x98, GRIDS, SCOPE_GRID, 'KGR'),
          (0x99, ['OFF', 'ON', 'LICENSE', 'FREQ', 'PEAKS', 'YAESU'], SPOTS, 'KSP'),
@@ -101,13 +112,25 @@ ITEMS = [(D_COLOR, SCOPE_NAMES, SCOPE, 'KDC'),
 # A value has a line of its own in FUNC's list, so the cells have the full names; the banner on the home screen has 8 letters:
 # F-COLOR's short names there (F_SHORT, list NF).  F-COLOR opens a dialog from the list, so its row never shows the banner's text
 CELLS = [(i, names) for i, names, *_r in ITEMS]
+
+
+def row_names():
+    """The same names for DISPLAY, dark ones then the pale styles': with a value open in FUNC's list MAIN's frame has no cells, and a step of STYLE or THEME changes other rows too (func_list.c)."""
+    by = dict(CELLS); pale = LIGHT.NAMES(LIGHT.POOL); short = lambda v: '{' + ','.join('"%s"' % n for n in v) + '}'
+    kinds = [(F_COLOR, 32, 'F'), (T_COLOR, 15, 'T'), (D_COLOR, SCOPES, 'D'), (A_COLOR, AUDIOS, 'A')]
+    out = ['/* Built by tools/dev/make_main_custom.py. */']
+    for i, n, k in kinds:
+        assert len(by[i]) == len(pale[k]) == n, (k, len(by[i]), len(pale[k])); out.append('static const char RN_%s[2][%d][12] LDATA = {%s,\n %s};' % (k, n, short(by[i]), short(pale[k])))
+    assert all(len(p) == NT for p in (THEMES, LIGHT.POOL['themes'])); out.append('static const char RN_G[%d][12] LDATA = %s;' % (len(GRIDS), short(GRIDS)))
+    out.append('static const struct { char n[12]; u8 v[5]; } RN_TH[2][%d] LDATA = {%s};' % (NT, ',\n '.join('{' + ','.join('{"%s",{%d,%d,%d,%d,%d}}' % t for t in p) + '}' for p in (THEMES, LIGHT.POOL['themes']))))
+    (ROOT / 'patches/kn0me/display/src/row_names.h').write_text('\n'.join(out) + '\n')
 assert 5201 + 14073 == 0x4B4A
 # the pages, row by row: ids.  FWD 3E, BACK 3D, the page cell 3F
 _ = 0xFF
 OLD_PAGES = [
     [0x3F, 3, F_COLOR, T_COLOR, A_COLOR, 0x92, 0x93,     # D-COLOR F-COLOR T-COLOR A-COLOR, RING VFO RING MEM
      5, 0x94, 4, 0x96, 0x97, THEME, _,                   # DIMMER, LED DIM, D-CONTRAST, AMMETER, MEM DISP, THEME
-     0x98, 0x99, 0, 1, 2, AF_BARS, DV_METER,             # GRID, SPOTS, D-LEVEL, D-PEAK, D-MARKER, AF BARS, DV METER
+     0x98, 0x99, 0, 1, 2, VISUAL, DV_METER,             # GRID, SPOTS, D-LEVEL, D-PEAK, D-MARKER, VISUALIZER (AF BARS' id), DV METER
      LINE_ID, GLYPH, MIC_TEST, _, _, _, 0x3E],
     [0x3F, 0x42, 0x43, 0x44, 0x49, 0x4A, 0x36,           # receive: ATT, IPO (AMP), AGC, NB, DNR, DNF
      0x0E, 0x07, 0x08, 0x09, 0x0A, 0x0F, 0x2D,           # transmit: RF POWER, MIC GAIN, MIC EQ, PROC, AMC LEVEL, MONI LEVEL, TXW
@@ -122,9 +145,11 @@ OLD_PAGES = [
      0x6D, 0x6E, 0x5E, 0x65, 0x66, 0x83, 0x84,           # DG-ID TX, RX, HRI MODE, APRS S.LIST, M.LIST, BEACON, BCN-TX
      0x3D, 0x30, 0x31, 0x32, 0x33, 0x34, 0x88]]          # SETUP: RADIO, CW, OPERATION, DISPLAY, EXTENSION, APRS
 from make_func_list import PAGES, CW_CURSOR                    # noqa: E402  the grouped list's order; OLD_PAGES the grid's
-assert sorted(i for x in PAGES for i in x) == sorted(i for x in OLD_PAGES for i in x), 'the list must hold what the grid held'
+IN_LOOK = {D_COLOR, F_COLOR, T_COLOR, A_COLOR, 0x92, 0x93, 0x98, THEME}      # in CUSTOMIZE instead; THEME is what a look and an accent are
+assert {i for x in PAGES for i in x} | IN_LOOK == {i for x in OLD_PAGES for i in x}, 'the list and LOOK must hold what the grid held'
 PLACE = {i: (p, c) for p, ids in enumerate(PAGES) for c, i in enumerate(ids) if i not in (_, 0x3D, 0x3E, 0x3F)}
 assert all(len(x) == 28 for x in PAGES) and sum(i not in (_, 0x3D, 0x3E, 0x3F) for x in PAGES for i in x) == len(PLACE), 'a cell twice'
+PLACE[D_COLOR] = PLACE[SET]      # Yaesu's, and he has its place written in his handlers: LOOK's now
 # Yaesu's painter of each , from his page lists at 0xFFEE13B2, 0xFFEE1485, 0xFFEE154A
 PAINT = {i: 0xFFEE0000 | a for i, a in {
     0x3F: 0x1652, 0x3E: 0x16F7, 0x3D: 0x1695, _: 0x160F, 0: 0x25F0, 1: 0x2621, 2: 0x2652, 3: 0x26B9, 4: 0x2712, 5: 0x2743,
@@ -156,8 +181,8 @@ def imm(r, v): return ('', bytes([0x66, v << 4 | r]) if v < 16 else bytes([0x75,
 prog = [
     # ---- the grid's frame: which page (r1)
     lab('PG'), call('PAINT0'), b('6701'),                                                   # rtsd #4
-    lab('E1'), *ld(1, PAGE), call(0xFFEE1334), call(PMG['FRAME']), jump(0xFFEE12CF),
-    lab('E2'), *ld(1, PAGE), call(0xFFEE1334), call(PMG['FRAME']), jump(0xFFEE1321),
+    lab('E1'), *ld(1, PAGE), call(0xFFEE1334), call('LFR'), jump(0xFFEE12CF),
+    lab('E2'), *ld(1, PAGE), call(0xFFEE1334), call('LFR'), jump(0xFFEE1321),
 
     lab('PAINT0'), b('6e69'), b('ef12'), b('751270'), b('75111c'),                          # pushm r6-r9 ; r2 = 112 * page, r1 = 28 * page
     li(7, 'PTRS'), b('4b27'), li(8, 'IDS'), b('4b18'), b('fb6a3e01'),                       # r6 = 318, the first cell's place
@@ -169,7 +194,7 @@ prog = [
     lab('SWR'), b('7ea1'), call(EMPTY), call(HAS_SWR), b('7eb2'), li(14, BUF), b('4b2e'), jump(0xFFF01663),
     # D-COLOR (Yaesu's cell, id 3): as ours, its name in 12 characters, by Yaesu's setting
     lab('DCOL'), b('7ea6'), li(14, BUF), b('4b1e'), b('f8e400'), b('f9e40103'), b('71e602'), *ld(1, SCOPE),
-    b('755111'), ('bleu', 'dc1'), b('6601'), lab('dc1'), li(2, 'N03'), b('63c1'), b('4b12'), b('ef61'), b('66c3'), b('7f8f'), b('7eb6'), b('02'),
+    b('755111'), ('bleu', 'dc1'), b('6601'), lab('dc1'), call('LD3'), b('63c1'), b('4b12'), b('ef61'), b('66c3'), b('7f8f'), b('7eb6'), b('02'),
     # frame data 6, low nibble (0xFFED7C05): 17 and 18, CRIMSON and OCEAN, send the colour whose 3D pictures they borrow (FIRE, AURORA);
     # data 0x89 bits 2-3 say which (make_main_meters.py; DISPLAY: freq/scope.c).  r14 only: r15 and r1 are the builder's
     lab('SC6'), li(14, SCOPE), b('58ee'), b('755e10'), ('bltu', 'sc9'), ('bne', 'sc1'), imm(14, 11), ('bra', 'sc9'), lab('sc1'), imm(14, 10),
@@ -195,11 +220,11 @@ prog = [
     lab('CELL'), li(14, BUF), b('4b1e'), b('f8e400'), b('c7e201'), b('ef21'), b('71e202'), jump('TEXT'),    # 0 = not grey, the id, the text
     # r1 = id, r2 = where: its value's name, 12 characters, zeros after it
     lab('TEXT'), b('7ea6'), b('ef26'), call('VALUE'), b('610e'), ('beq', 't9'),
-    b('ede202'), b('63c1'), b('4b12'), b('ef61'), b('66c3'), b('7f8f'),                      # r2 = names + 12 * value ; smovf
+    call('LNAM'), b('63c1'), b('4b12'), b('ef61'), b('66c3'), b('7f8f'),                      # r2 = names + 12 * value ; smovf
     lab('t9'), b('7eb6'), b('02'),
     # the same for the banner: F-COLOR's short names
-    lab('BTXT'), b('7551%02x' % F_COLOR), ('beq', 'u1'), jump('TEXT'),
-    lab('u1'), b('7ea6'), b('ef26'), call('VALUE'), li(2, 'NF'), b('63c1'), b('4b12'), b('ef61'), b('66c3'), b('7f8f'), b('7eb6'), b('02'),
+    lab('BTXT'), b('7551%02x' % VISUAL), ('bne', 'u0'), jump('BTV'), lab('u0'), b('7551%02x' % F_COLOR), ('beq', 'u1'), jump('TEXT'),
+    lab('u1'), b('7ea6'), b('ef26'), call('VALUE'), call('LNF'), b('63c1'), b('4b12'), b('ef61'), b('66c3'), b('7f8f'), b('7eb6'), b('02'),
     # r1 = id -> r14 = its record (0: not ours)
     lab('FIND'), li(14, 'TABLE'),
     lab('f1'), b('58ef'), b('471f'), ('beq', 'f9'), b('71ee10'), b('755fff'), ('bne', 'f1'), b('660e'),
@@ -207,17 +232,17 @@ prog = [
     # r1 = id -> r1 = its value, r14 = its record
     lab('VALUE'), call('FIND'), b('610e'), ('beq', 'v9'), b('ede101'), b('6101'), ('bne', 'v1'),
     b('7eae'), call(MEM_GET), b('7ebe'), ('bra', 'v2'),                                        # no address: MEM DISPLAY
-    lab('v1'), b('5811'), b('58ef'), b('755f%02x' % A_COLOR), ('bne', 'v3'), b('75211f'),        # three in one byte: the colour ...
-    lab('v3'), b('755f%02x' % AF_BARS), ('bne', 'v4'), b('6871'),                            # ... shlr #7: the bars ...
+    lab('v1'), b('5811'), b('58ef'), b('755f%02x' % SET), ('beq', 'v0'), b('755f%02x' % A_COLOR), ('bne', 'v3'), b('75211f'),        # three in one byte: the colour ...
+    lab('v3'), b('755f%02x' % VISUAL), ('bne', 'v4'), b('7eae'), call(V.GET), b('7ebe'), ('bra', 'v2'),      # make_main_visual.py
     lab('v4'), b('755f%02x' % DV_METER), ('bne', 'v5'), b('6861'), b('6411'), b('fd74d101'), ('bra', 'v2'),     # ... and not bit 6: the digital call's panel
     lab('v5'), b('755f%02x' % THEME), ('bne', 'v6'), call('THEMEV'), ('bra', 'v2'),                         # THEME: the preset that matches, else MIXED
-    lab('v6'), b('755f96'), ('bne', 'v7'), b('6431'),                                           # AMMETER is bits 0-1 ...
-    lab('v7'), b('755f%02x' % LINE_ID), ('bne', 'v2'), b('6841'),                                              # ... and SCOPE LINE's picture the high half
+    lab('v6'),                                           # AMMETER is bits 0-1 ...
+    lab('v7'), b('755f%02x' % LINE_ID), ('bne', 'v2'), b('6841'), ('bra', 'v2'), lab('v0'), b('64f1'),                                              # ... and SCOPE LINE's picture the high half
     lab('v2'), b('59ef01'), b('47f1'), ('bltu', 'v9'), b('6601'),                           # an unknown value shows the first
     lab('v9'), b('02'),
 
     # -> r1 = the preset all five settings match, NT if none (MIXED); r14 kept
-    lab('THEMEV'), b('6e25'), b('7eae'), li(2, 'THEMES'), b('6601'),
+    lab('THEMEV'), b('6e25'), b('7eae'), call('THT'), b('6601'),
     lab('tv1'), *ld(3, FREQ), b('5824'), b('4734'), ('bne', 'tv8'),
     *ld(3, TEXT_COLOR), b('592401'), b('4734'), ('bne', 'tv8'),
     *ld(3, SCOPE), b('592402'), b('4734'), ('bne', 'tv8'),
@@ -225,8 +250,8 @@ prog = [
     *ld(3, SCOPE_GRID), b('592404'), b('4734'), ('beq', 'tv9'),
     lab('tv8'), b('6252'), b('6211'), b('7551%02x' % NT), ('bltu', 'tv1'),
     lab('tv9'), b('7ebe'), b('6f25'), b('02'),
-    # r1 = a preset: its five settings (A-COLOR's AF BARS and DV METER stay)
-    lab('APPLY'), b('ef13'), b('6c21'), b('4b31'), li(2, 'THEMES'), b('4b12'),
+    # r1 = a preset: its five settings (A-COLOR's bits 6 and 7 stay)
+    lab('APPLY'), b('ef13'), b('6c21'), b('4b31'), call('THT'), b('4b12'),
     b('5823'), *st(FREQ, 3), b('592301'), *st(TEXT_COLOR, 3), b('592302'), *st(SCOPE, 3),
     b('592303'), *ld(4, AUDIO_COLOR), b('7524e0'), b('5734'), *st(AUDIO_COLOR, 4), b('592304'), *st(SCOPE_GRID, 3), b('02'),
     # the FUNC knob on THEME, in the banner: the next preset, applied at once; from MIXED the first
@@ -242,7 +267,7 @@ prog = [
     lab('c1'), b('58ef'), b('6215'), b('621e'), b('471f'), ('beq', 'c2'), b('75551d'), ('bltu', 'c1'), b('02'),
     lab('c2'), li(14, CURSOR), b('c3e5'), b('02'),
     # r1 = id: open it
-    lab('ACT'), b('7551%02x' % PARK), ('beq', 'PACT'), b('7551%02x' % MIC_TEST), ('beq', 'MACT'), b('7551%02x' % THEME), ('beq', 'OPEN'), b('7551%02x' % F_COLOR), ('beq', 'OPEN'), b('7551%02x' % T_COLOR), ('beq', 'OPEN'), b('7551%02x' % A_COLOR), ('beq', 'OPEN'),
+    lab('ACTL'), jump('LOPEN'), lab('ACT'), b('7551%02x' % SET), ('beq', 'ACTL'), b('7551%02x' % PARK), ('beq', 'PACT'), b('7551%02x' % MIC_TEST), ('beq', 'MACT'), b('7551%02x' % THEME), ('beq', 'OPEN'), b('7551%02x' % F_COLOR), ('beq', 'OPEN'), b('7551%02x' % T_COLOR), ('beq', 'OPEN'), b('7551%02x' % A_COLOR), ('beq', 'OPEN'),
     *st(FUNC, 1), li(14, 0x3C91E), b('f8e400'), b('6631'), call(BANNER),                     # the banner of id 3: popup 33
     b('6611'), call(BEEP), b('6615'), *ctx(CTX0, FRESH, 5, True), b('02'),
     # the dialog in mode 1, 2 or 3; Yaesu's routine (0xFFEF2A49) with ours around it
@@ -252,7 +277,7 @@ prog = [
     # r1 = id of a colour -> the palette's number of what is picked
     lab('PICKED'), b('7ea1'), call('VALUE'), b('7eb2'), b('7552%02x' % T_COLOR), ('bne', 'i8'),
     b('61a1'), ('bgeu', 'i9'), b('6221'), b('61a1'), ('bltu', 'i9'), b('60a1'), ('bra', 'i9'),              # 10-14 as they are
-    lab('i8'), b('7552%02x' % THEME), ('bne', 'i9'), b('7551%02x' % NT), ('bltu', 'i9'), b('6601'),     # THEME: MIXED opens on YAESU
+    lab('i8'), b('7552%02x' % F_COLOR), ('bne', 'i9'), b('75511e'), ('bltu', 'i9'), imm(1, 19),     # F-COLOR 30 and 31, DARKROOM's red and lime, have no tile: it opens on RED FADE, not on DEFAULT or BACK
     lab('i9'), b('02'),
     lab('OPEN0'), call('WAS'), li(14, DMODE), b('f8e400'), li(14, 5201), jump(0xFFEF2A4F),               # Yaesu's D-COLOR, from the grid ...
     lab('OPENK'), call('WAS'), li(14, DMODE), b('f8e400'), jump(POP_TIME),                                # ... and from the FUNC knob
@@ -296,7 +321,7 @@ prog = [
     # r1 = the palette's number picked, by tap or knob
     lab('STORE'), *ld(5, DMODE), b('6125'), ('beq', 'g1'), b('6105'), ('beq', 'g0'), b('6135'), ('beq', 'g4'), b('6145'), ('beq', 'g5'), *st(FREQ, 1), ('bra', 'g2'),
     lab('g5'), call('APPLY'), ('bra', 'g2'),
-    lab('g4'), *ld(5, AUDIO_COLOR), b('7525e0'), b('5715'), b('c3e5'), ('bra', 'g2'),         # and #-32, r5 ; or r1, r5: AF BARS and DV METER stay
+    lab('g4'), *ld(5, AUDIO_COLOR), b('7525e0'), b('5715'), b('c3e5'), ('bra', 'g2'),         # and #-32, r5 ; or r1, r5: bits 6 and 7 stay
     lab('g0'), *st(SCOPE, 1), ('bra', 'g2'),                                                  # a tap on COLOR-13 to 16: F-COLOR's widgets
     lab('g1'), b('61a1'), ('bgeu', 'g3'), b('6281'), b('61a1'), ('bltu', 'g3'), b('60a1'), lab('g3'), *st(TEXT_COLOR, 1),
     lab('g2'), b('fb1ab80b'), jump(SAVE_IN),                                                  # saved in 3 s, as a menu item
@@ -329,27 +354,24 @@ prog = [
     lab('s9'), b('6f67'), b('02'),
     # three settings in AMMETER's byte: r1 = id, r2 = its last value -> the stepped value in r2, the byte in r1
     lab('KAB'), b('7ea2'), call('VALUE'), *st(BARS, 1), b('7eb2'), li(3, BARS), b('6601'), call(KNOB_STEP), *ld(2, BARS), *ld(1, AMMETER), b('02'),
-    lab('KAM'), imm(1, 0x96), imm(2, len(AMPS) - 1), call('KAB'), b('7521fc'), ('bra', 'ka1'),
     lab('KLN'), imm(1, LINE_ID), imm(2, len(LINES) - 1), call('KAB'), b('6c42'), b('752103'),
     lab('ka1'), b('5721'), b('c3e1'), b('02'),                                                # or r2, r1 ; mov.b r1, [r14]: AMMETER
     lab('KGL'), li(3, GLYPH_AT), imm(2, len(GLYPHS) - 1), b('6601'), jump(KNOB_STEP),
     lab('KGR'), li(3, SCOPE_GRID), imm(2, len(GRIDS) - 1), b('6601'), jump(KNOB_STEP),
     # the colours: in the order of their dialog's tiles, and they stop at both ends as the others
     lab('KDC'), li(3, SCOPE), imm(2, SCOPES - 1), b('6601'), jump(KNOB_STEP),
-    lab('KFC'), li(3, FREQ), imm(2, 29), b('6601'), jump(KNOB_STEP),
+    lab('KFC'), li(3, FREQ), imm(2, len(F_SHORT) - 1), b('6601'), jump(KNOB_STEP),
     lab('KTC'), imm(1, T_COLOR), call('PICKED'), *st(BARS, 1), li(3, BARS), imm(2, 14), b('6601'), call(KNOB_STEP),
     *ld(1, BARS), b('61a1'), ('bgeu', 'kt9'), b('6281'), b('61a1'), ('bltu', 'kt9'), b('60a1'),     # the tile back to the setting (as STORE)
     lab('kt9'), *st(TEXT_COLOR, 1), b('02'),
     lab('KAC'), *ld(1, AUDIO_COLOR), b('75211f'), *st(BARS, 1), li(3, BARS), imm(2, AUDIOS - 1), b('6601'), call(KNOB_STEP),
-    *ld(2, BARS), *ld(1, AUDIO_COLOR), b('7521e0'), b('5721'), b('c3e1'), b('02'),       # and #-32, r1 ; or r2, r1: AF BARS and DV METER stay
+    *ld(2, BARS), *ld(1, AUDIO_COLOR), b('7521e0'), b('5721'), b('c3e1'), b('02'),       # and #-32, r1 ; or r2, r1: bits 6 and 7 stay
     lab('KSP'), li(3, SPOTS), b('6652'), b('6601'), jump(KNOB_STEP),
-    lab('KAF'), *ld(1, AUDIO_COLOR), b('6871'), *st(BARS, 1), li(3, BARS), b('6612'), b('6601'), call(KNOB_STEP),
-    *ld(2, BARS), b('6c72'), *ld(1, AUDIO_COLOR), b('75217f'), b('5721'), b('c3e1'), b('02'),    # shll #7, r2 ; and #127, r1 ; or r2, r1
     lab('KDV'), imm(1, DV_METER), call('VALUE'), *st(BARS, 1), li(3, BARS), b('6612'), b('6601'), call(KNOB_STEP),
     *ld(2, BARS), b('fd74d201'), b('6c62'), *ld(1, AUDIO_COLOR), b('7521bf'), b('5721'), b('c3e1'), b('02'),      # xor #1, shll #6, r2 ; and #~64, r1
 
     # ---- the knob over the grid (0xFFF2E5C9): 6[r0] = the new cell, 7[r0] the direction, +-1
-    lab('GKNOB'), b('8989'), call(PMG['KNOB']), b('6101'), ('beq', 'kz'), b('6702'), lab('kz'), b('898a'), call('SWROW'), b('6101'), ('beq', 'k0'), b('6702'), lab('k0'),     # PMG's picker, a page of this screen (make_main_pmg.py)
+    lab('GKNOB'), b('8989'), call('LKN'), b('6101'), ('beq', 'kz'), b('6702'), lab('kz'), b('898a'), call('SWROW'), b('6101'), ('beq', 'k0'), b('6702'), lab('k0'),     # PMG's picker, a page of this screen (make_main_pmg.py)
     li(14, PAGE), b('58ef'), b('8981'), b('6121'), ('bge', 'k1'),
     b('6621'), b('610f'), ('beq', 'k7'), b('601f'), b('c3ef'), imm(1, 28), ('bra', 'k7'),      # before the first: the page before, its last
     lab('k1'), b('75511d'), ('blt', 'k2'), imm(1, 28), b('613f'), ('beq', 'k7'), b('621f'), b('c3ef'), b('6621'), ('bra', 'k7'),
@@ -361,7 +383,7 @@ prog = [
     lab('k6'), b('898a'), b('4b21'), ('bra', 'k3'),                                          # over the empty cells
     lab('k7'), b('c70106'), jump(0xFFF2E780),
     # the knob pressed on the grid (0xFFF88039; the 12 bytes of stack are taken)
-    lab('GPRESS'), call(PMG['PRESS']), b('6101'), ('bne', 'm9'), *ld(1, PAGE), b('75111c'), li(5, 'IDS0'), b('4b15'), *ld(1, CURSOR), b('fec151'),
+    lab('GPRESS'), call('LPR'), b('6101'), ('bne', 'm9'), *ld(1, PAGE), b('75111c'), li(5, 'IDS0'), b('4b15'), *ld(1, CURSOR), b('fec151'),
     b('75513e'), ('beq', 'm2'), b('75513d'), ('beq', 'm4'), b('75513f'), ('beq', 'm9'), b('7551ff'), ('beq', 'm9'),
     b('755188'), ('beq', 'm5'), b('7551%02x' % MIC_TEST), ('beq', 'm8'), b('7551%02x' % PARK), ('beq', 'm8'), b('755190'), ('bgeu', 'm3'), b('755143'), ('bne', 'm1'),
     call(IS_AMP), b('6111'), imm(1, 0x43), ('bne', 'm1'), imm(1, 0x45),
@@ -376,9 +398,9 @@ prog = [
     lab('lg1'), *[x for i in (F_COLOR, T_COLOR, A_COLOR, THEME) for x in (b('7551%02x' % i), ('beq', 'lg2'))], imm(1, 33), jump(0xFFF05E8A),     # the banner, by his own way
     lab('lg2'), call('ACT'), lab('lg3'), jump(0xFFF05EA8),
     # which touches count on the air (0xFFEC8FA5, his list by widget at 0xFFEC9C7F): his PAGE key's do, 0xFE and 0xFF.  Our tabs (0xEA-0xEE) stand
-    # (and the four reports of METER LOOK, 0x4C5-0x4C8: the meter is held on the air too)
+    # (and the reports of METER LOOK, 0x4C5 on: the meter is held on the air too; behind them LOOK's and CUSTOMIZE's)
     # in its place, so they do too; without them MOX, keyed on the list, was out of a finger's reach from every other tab
-    lab('AIR'), b('721e16ff'), b('615e'), ('bltu', 'ai1'), b('721e02ff'), b('612e'), ('bltu', 'ai1'), b('721e3bfb'), b('614e'), ('bltu', 'ai1'), jump(0xFFEC9CD9), lab('ai1'), jump(0xFFEC9E45),
+    lab('AIR'), b('721e16ff'), b('615e'), ('bltu', 'ai1'), b('721e02ff'), b('612e'), ('bltu', 'ai1'), b('721e3bfb'), b('755e%02x' % (L.W + L.CODES - 0x4C5)), ('bltu', 'ai1'), jump(0xFFEC9CD9), lab('ai1'), jump(0xFFEC9E45),
     # a tap on the page cell: one page on, round
     lab('PTAP'), b('6101'), ('bne', 'q9'), li(14, CTX0), b('ecee'), b('59eeca'), b('618e'), ('bne', 'q9'),
     li(14, PAGE), b('58e1'), b('6211'), b('6431'), b('c3e1'), b('f9e40102'),
@@ -411,7 +433,7 @@ prog2 = [
     # his closing of a box knows popups 30 to 141; STEP's is 158: with it open the next row or tab was dead for its time
     lab('PCLOSE'), call(POP_CLOSE), *ctx(CTX0, POPUP, 1), b('75519e'), ('beq', 'pc1'), b('02'), lab('pc1'), jump(0xFFF303C8),
     # one of our rows tapped: r2 = the id.  Its value open already: one step on, from the last back to the first; else as before
-    lab('TAP2'), *ctx(CTX0, POPUP, 1), b('755121'), ('bne', 'tp1'), *ld(1, FUNC), b('4712'), ('beq', 'AGAIN'),
+    lab('TAP2'), *ctx(CTX0, POPUP, 1), b('755121'), ('bne', 'tp1'), *ld(1, FUNC), b('4712'), ('bne', 'tp1'), b('7552%02x' % SET), ('bne', 'AGAIN'),
     lab('tp1'), b('7ea2'), b('ef21'), call('SETCUR'), b('7eb1'), jump('ACT'),
     lab('AGAIN'), b('6e68'), b('ef26'), b('ef61'), call('VALUE'), b('ef17'), b('ef61'), b('6612'), call('STEP'), b('ef61'), call('VALUE'),
     b('4717'), ('bne', 'ag9'), b('754840'),                                                    # the last one: 64 steps down (they stop at the first)
@@ -466,7 +488,7 @@ prog2 = [
     lab('sr2'), call('PON'), b('6107'), ('bgt', 'sr3'), b('6111'), ('beq', 'sr8'), ('bra', 'sr4'), lab('sr3'), b('6131'), ('beq', 'sr8'),
     lab('sr4'), call('PTOG'),
     lab('sr8'), b('6611'), b('6f67'), b('02'), lab('sr9'), b('6f67'), lab('sr0'), b('6601'), b('02'),
-    lab('PTICK'), *ld(5, FUNC), *ld(1, HOLD), b('7551%02x' % HELD_ON), ('beq', 'pk1'), b('7555%02x' % PARK), ('bne', 'pk9'), imm(1, HELD_ON), *st(HOLD, 1),
+    lab('PTICK'), call('LKTICK'), *ld(5, FUNC), *ld(1, HOLD), b('7551%02x' % HELD_ON), ('beq', 'pk1'), b('7555%02x' % PARK), ('bne', 'pk9'), imm(1, HELD_ON), *st(HOLD, 1),
     lab('pk1'), b('7555%02x' % PARK), ('beq', 'pk8'),
     *ctx(CTX0, POPUP, 1), b('fb2a') , b(BOX_MS.to_bytes(2, 'little').hex()), b('7551ff'), ('beq', 'pk6'), b('75515e'), ('bne', 'pk7'), lab('pk6'),    # its box is open (94: Yaesu's own, there all the time on the air)
     b('fb2a'), b(LIT_MS.to_bytes(2, 'little').hex()), li(14, CTX0), b('ecee'), b('59eeca'), b('610e'), ('bne', 'pk7'),     # the list, a menu
@@ -499,15 +521,35 @@ prog2 = [
     lab('WNEXT'), b('6101'), ('bne', 'wn9'), call('PCLOSE'), imm(1, LINE_ID), call('VALUE'), b('6211'), b('61%x1' % len(LINES)), ('bltu', 'wn1'), b('6601'), lab('wn1'), b('6c41'),
     *ld(2, AMMETER), b('75220f'), b('5712'), *st(AMMETER, 2), b('fb1ab80b'), call(SAVE_IN), b('6611'), jump(BEEP), lab('wn9'), b('02'),
     lab('BTNS'), b((ROOT / 'firmware/decoded/main_sq9pd_v5.bin').read_bytes()[BUTTONS - FLASH:][:NB].hex() + '%02x%02x' % (PARK, LINE_ID)),
+]
+# Third piece: the theme sets, their names and presets, in blank flash after PMG (make_main_pmg.py); about 1.2 KB a set
+BASE3 = 0xFFFB0000
+prog3 = [
     lab('NF'), b(b''.join(n.encode().ljust(12, b'\0') for n in F_SHORT).hex()),               # the banner's names of F-COLOR, 12 bytes each
-    lab('N96'), b(b''.join(n.encode().ljust(12, b'\0') for n in AMPS).hex()),                 # AMMETER's: no room for them in the first piece
+    lab('N%02X' % F_COLOR), b(b''.join(n.encode().ljust(12, b'\0') for n in ITEMS[1][1]).hex()),
+    # the banner's text of VISUALIZER: BTXT's r1, r2
+    lab('BTV'), b('7ea6'), b('ef26'), call('VALUE'), b('63c1'), li(2, 'NVB'), b('4b12'), b('ef61'), b('66c3'), b('7f8f'), b('7eb6'), b('02'),
+    lab('N%02X' % VISUAL), b(b''.join(n.encode().ljust(12, b'\0') for n in V.NAMES).hex()), lab('NVB'), b(b''.join(n.encode().ljust(12, b'\0') for n in V.BANNER).hex()),
+    # ---- theme sets.  r14 = one of our records -> r2 = its names in the set in use (r1, r14 kept)
+    lab('LNAM'), b('ede202'), b('58e4'), li(15, STYLE_AT), b('58f3'), b('61%x3' % PALE), ('bltu', 'ln9'), b('6643'), li(15, 'LMAP'),
+    lab('ln1'), b('ecf5'), b('4754'), ('beq', 'ln2'), b('71ff10'), b('7555ff'), ('bne', 'ln1'), lab('ln9'), b('02'), lab('ln2'), b('4b3f'), b('ecf2'), b('02'),
+    lab('LNF'), call('LNAM'), li(15, STYLE_AT), b('58f3'), b('61%x3' % PALE), ('bgeu', 'ln9'), li(2, 'NF'), b('02'),
+    lab('LD3'), li(14, 'ID3'), jump('LNAM'), lab('ID3'), b('0300000000000000'), ('ptr', 'N03'),
+    lab('THT'), li(15, STYLE_AT), b('58ff'), li(2, 'THEMES'), b('61%xf' % PALE), ('bltu', 'th1'), b('722260'+'00'), lab('th1'), b('02'),       # the dark ones' presets, then the light ones', 96 bytes each
+    *L.program(sys.modules[__name__]),
+    lab('THEMES'), b(b''.join(bytes(v for t in x for v in t[1:]).ljust(96, b'\0') for x in [THEMES, LIGHT.POOL['themes']]).hex()),
+    lab('LMAP'), *[x for i, k in ((D_COLOR, 'D'), (F_COLOR, 'F'), (T_COLOR, 'T'), (A_COLOR, 'A'), (THEME, 'TH'))
+                   for x in (b('%02x000000' % i), *[('ptr', 'L%d%s' % (0, k)) for n in range(3)])], b('ff000000'),
+    *[x for n, s in enumerate([LIGHT.POOL]) for k, v in LIGHT.NAMES(s).items()
+      for x in (lab('L%d%s' % (n, k)), b(b''.join(w.encode().ljust(12, b'\0') for w in v + ['MIXED'] * (k == 'TH')).hex()))],
 ]
 
 
 def image():
     data = bytearray(); at = {}
-    size = lambda k, v: 0 if k.endswith(':') else len(v) if k == '' else 6 if k[:2] == 'li' else 4 if k in ('bsr', 'jmp') else 5
+    size = lambda k, v: 0 if k.endswith(':') else len(v) if k == '' else 6 if k[:2] == 'li' else 4 if k in ('bsr', 'jmp', 'ptr') else 5
     def short(rows, n=12): return b''.join(x.encode().ljust(n, b'\0') for x in rows)
+    names = [k for x in (prog, prog2, prog3) for k, _ in x if k.endswith(':')]; assert len(names) == len(set(names)), 'a label twice: %s' % {k for k in names if names.count(k) > 1}
     labels, pc = {}, BASE                             # every branch in its long form: the page is not a hot path
     for k, v in prog:
         if k.endswith(':'): labels[k[:-1]] = pc
@@ -517,12 +559,16 @@ def image():
     for k, v in prog2:
         if k.endswith(':'): labels[k[:-1]] = pc
         pc += size(k, v)
+    pc = BASE3
+    for k, v in prog3:
+        if k.endswith(':'): labels[k[:-1]] = pc
+        pc += size(k, v)
     def put(name, blob):
         while len(data) & 3: data.append(0)
         labels[name] = base2 + len(data); data.extend(blob)
     for i, names in CELLS:
         assert all(len(n) < 12 for n in names); 'N%02X' % i in labels or put('N%02X' % i, short(names))      # AMMETER's are in the second piece
-    assert len(F_SHORT) == len(ITEMS[1][1]) and all(len(n) <= 8 for i, x in CELLS for n in (F_SHORT if i == F_COLOR else x))      # the banner's
+    assert len(F_SHORT) == len(ITEMS[1][1]) and all(len(n) <= 8 for i, x in CELLS for n in (F_SHORT if i == F_COLOR else V.BANNER if i == VISUAL else x))      # the banner's
     put('IDS', bytes(i for ids in PAGES for i in ids)); labels['IDS0'] = labels['IDS'] - 1      # by cursor, 1-28
     put('PTRS', b''.join(struct.pack('<I', labels[f] if isinstance(f, str) else f) for ids in PAGES for f in (PAINT.get(i, 0) for i in ids)))
     rec = b''
@@ -535,7 +581,6 @@ def image():
     put('SKREC', struct.pack('<HBBII', 0x500 | PARK, 0, 0, PARK, labels['TAP%02X' % PARK]))
     put('SKREC2', struct.pack('<HBBII', 0x500 | LINE_ID, 0, 0, LINE_ID, labels['WNEXT']))
     put('MTN', short(['OFF', 'ON']))
-    put('THEMES', bytes(v for t in THEMES for v in t[1:]))
     def emit(prog, base):
         out = bytearray()
         for k, v in prog:
@@ -545,16 +590,19 @@ def image():
             if k == '': out += v
             elif k[:2] == 'li': out += bytes([0xFB, int(k[2:]) << 4 | 2]) + struct.pack('<I', to)
             elif k in ('bsr', 'jmp'): out += bytes([5 if k == 'bsr' else 4]) + (to - pc & 0xFFFFFF).to_bytes(3, 'little')
+            elif k == 'ptr': out += struct.pack('<I', to)
+            elif k != 'bra' and k not in COND: raise KeyError(k)
+            elif not -32768 <= to - pc - 2 < 32766: raise SystemExit(f'{k} {v} at 0x{pc:X}: too far, jump() from a place near by')      # was cut to 16 bits without a word
             elif k == 'bra': out += bytes([0x38]) + (to - pc & 0xFFFF).to_bytes(2, 'little') + b'\x03\x03'
             else: out += bytes([0x20 | COND[INV[k]], 5, 0x38]) + (to - pc - 2 & 0xFFFF).to_bytes(2, 'little')
         return bytes(out)
     out = emit(prog, BASE)
     assert BASE + len(out) <= base2
-    return out.ljust(base2 - BASE, b'\x03') + bytes(data), labels, emit(prog2, BASE2)
+    return out.ljust(base2 - BASE, b'\x03') + bytes(data), labels, emit(prog2, BASE2), emit(prog3, BASE3)
 
 
 def main(show=False):
-    code, at, code2 = image()
+    code, at, code2, code3 = image()
     v5 = (ROOT / 'firmware/decoded/main_sq9pd_v5.bin').read_bytes()
     runs = []
     def site(addr, old, label, op=4):                 # bra.a (4) or bsr.a (5), then nops
@@ -593,6 +641,7 @@ def main(show=False):
         runs.append(['0x%08X' % (a + 16), '505ae8ff', struct.pack('<I', at['DMN']).hex()])
     runs.append(['0xFFEB67DC', '6111', '6121'])                                        # CAT SS02: 0-2
     for i in [MIC_TEST, PARK] + [i for i, *_ in ITEMS[1:]]: word(KEYS + 4 * (0x500 + i), NOTHING, at['TAP%02X' % i])
+    for n in range(L.CODES): word(KEYS + 4 * (L.W + n), NOTHING, at['LT%d' % n])
     word(KEYS + 4 * 0x547, TAP_VOX, at['TAPV'])
     site(0xFFEDEA84, 'fbe251140000', 'DIMF'); site(0xFFEDEA72, 'fbe2c0b50100', 'DIMF0'); site(0xFFEDE615, 'fbe251140000', 'DIMT')      # BACKLIGHT below 0
     site(0xFFF2D9C5, 'fbe251140000', 'DIMK'); site(0xFFEAF9B5, 'fbe251140000', 'DIMC')
@@ -634,11 +683,13 @@ def main(show=False):
     runs.append(['0x%08X' % BASE, 'ff' * len(code), code.hex()])
     assert v5[BASE2 - FLASH:][:len(code2)] == b'\xff' * len(code2)
     runs.append(['0x%08X' % BASE2, 'ff' * len(code2), code2.hex()])
-    OUT.write_text(json.dumps({'name': "FUNC's four pages: CUSTOM and Yaesu's three in order, F-COLOR and T-COLOR (MAIN)",
+    assert v5[BASE3 - FLASH:][:len(code3)] == b'\xff' * len(code3); runs.append(['0x%08X' % BASE3, 'ff' * len(code3), code3.hex()])
+    row_names(); OUT.write_text(json.dumps({'name': "FUNC's four pages: CUSTOM and Yaesu's three in order, F-COLOR and T-COLOR (MAIN)",
         'description': 'A page before page 1 of the FUNC grid with the settings of the look; D-COLOR split into D-COLOR (scope), F-COLOR (frequency) and '
                        'T-COLOR (amber text). Built by tools/dev/make_main_custom.py.', 'runs': runs}, indent=1) + '\n')
     assert BASE + len(code) <= 0xFFF93100, 'into the band lookup (make_main_band.py)'
     assert BASE2 + len(code2) <= 0xFFF94000, 'into the safe save (make_main_safe.py)'
+    assert BASE3 + len(code3) <= 0xFFFBF000, 'into the display line (make_main_line.py)'
     print(len(code), 'bytes ->', OUT.relative_to(ROOT), 'ends 0x%08X' % (BASE + len(code)))
     if show:
         import ctypes as C

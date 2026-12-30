@@ -53,6 +53,7 @@ static int width(const lf_t *f, const u16 *s, int n)
 static int say(u16 *fb, const lf_t *f, const u16 *s, int n, u32 c, u32 bg, int x, int base, int align)
 {
     u16 lut[16];
+    c = lt_i(c); if (!bg) bg = lt_bg(0, base);
     for (int i = 0; i < 16; i++) lut[i] = (u16)mix(bg, c, i + (i > 7));
     if (align) x -= align == 1 ? width(f, s, n) / 2 : width(f, s, n);
     for (int i = 0; i < n; i++) {
@@ -98,10 +99,10 @@ static void paint(u16 *fb, const lb_t *b, int ax, int ay, int a, int z, int e)
             if (x < b->t2 && b->t2 < n) n = b->t2;
             if (x < e && e < n) n = e;
             u32 c = zone(b, x);
-            if (b->kind == FLAT) { fil(fb, x < e ? c : b->lw ? L_OFF : L_GROOVE, X + x, Y, n - x, h); continue; }
+            if (b->kind == FLAT) { fil(fb, x < e ? c : STYLED ? lt_ofs() | LIT_C : b->lw ? L_OFF : L_GROOVE, X + x, Y, n - x, h); continue; }
             fil(fb, 0, X + x, Y - 2, n - x, x < e ? 2 : h + 1);
             if (x < e) fil(fb, c, X + x, Y, n - x, h);
-            else fil(fb, mix(0, c, 10), X + x, Y + h - 1, n - x, 1);
+            else fil(fb, STYLED ? mix(LT->page(Y), lt_i(c), 10) | LIT_C : mix(0, c, 10), X + x, Y + h - 1, n - x, 1);
         }
     else {
         int nt = b->lw > 2 ? l_nmarks : 0; short at[8];                /* where its ticks stand */
@@ -110,9 +111,10 @@ static void paint(u16 *fb, const lb_t *b, int ax, int ay, int a, int z, int e)
             int o = arc16(b->x + x), t = b->y * 16 + o, u = t + h * 16, r0 = b->y - b->lw + (o >> 4), r1 = b->y + h + 1 + (o >> 4);
             u32 c = x < e ? zone(b, x) : L_OFF, tick = 0;
             for (int i = 0; i < nt; i++) if (at[i] == x) tick = idle_c(l_marks[i].val ? C_OVER : C_WHITE);
+            if (STYLED) { c = x < e ? lt_s(c) : lt_ofs(); tick = tick ? lt_i(tick) : 0; }
             for (int r = r0; r <= r1; r++) {
                 int lo = r * 16 > t ? r * 16 : t, hi = r * 16 + 16 < u ? r * 16 + 16 : u;
-                *AT(fb, X + x, ay + r) = hi > lo ? mix(0, c, hi - lo) : tick && r < b->y + (o >> 4) ? tick : 0;
+                *AT(fb, X + x, ay + r) = hi > lo ? mix(lt_bg(0, ay + r), c, hi - lo) : tick && r < b->y + (o >> 4) ? tick : ay + r >= l_split ? lt_bg(0, ay + r) : 0;
             }
         }
     }

@@ -84,7 +84,7 @@ def display():
     blob, more, af, tiles, sym = compile_()
     ld = (SRC / 'freq.ld').read_text() if 'SRC' in globals() else (ROOT / 'patches/kn0me/display/freq/freq.ld').read_text()
     for name, at in (('hole', BLOB), ('more', MORE), ('af', AF), ('tiles', TILES)):          # linked where it is written (it was not, and the display hung at power-up)
-        assert f'{name} ({"r" if name == "tiles" else "rwx"}) : ORIGIN = 0x{0x60400000 + at:X}' in ld, f'freq.ld: {name} is not at 0x{at:X}'
+        assert f'{name} (rwx) : ORIGIN = 0x{0x60400000 + at:X}' in ld, f'freq.ld: {name} is not at 0x{at:X}'
     assert BLOB + len(blob) <= HOLE_END, len(blob)
     assert img[BLOB:BLOB + len(blob)] == b'\xff' * len(blob)
     runs = []
@@ -147,7 +147,7 @@ CODE_STUB = [                        # r14 = setting (not 0-2), r1 = flags with 
     ('', H('614e')), ('bgtu', 'new'),                # cmp #4, r14
     ('', H('4be1')), ('', H('6221')),                # add r14, r1 ; add #2, r1            3 -> 5, 4 -> 6
     ('bra', 'set'),
-    ('new:', b''), ('', H('755e') + bytes([STYLES - 1])), ('bgtu', 'blue'),      # cmp #29, r14
+    ('new:', b''), ('', H('755e') + bytes([STYLES + 1])), ('bgtu', 'blue'),      # cmp #31, r14: RED and LIME too, which have no tile
     ('', H('fbf2') + (FRAME + STYLE_BYTE).to_bytes(4, 'little')), ('', H('c3fe')),   # mov.l #.., r15 ; mov.b r14, [r15]
     ('', H('6571')), ('bra', 'set'),                 # or #7, r1
     ('blue:', b''), ('', H('6531')),                 # or #3, r1                           as stock
@@ -271,7 +271,7 @@ def tint_table():
     lines = [f'    {{0x{a:04X}, 0x{b:04X}, 0x{c:04X}}},     /* {n} */' for (a, b, c), n in zip(rows, names)]
     TINT_H.write_text('/* Built by tools/dev/make_freq_colors.py from freq_palette (freq/digits.c): the ICOM meters past S9 follow\n'
                       ' * the VFO\'s digit colour.  Per entry: figures, lit, unlit. */\n'
-                      '#define TINT_OF(s) ((s) == 20 ? 15 : (s) < 20 ? (s) % 10 : 10 + ((s) - 20) % 5)      /* freq.h COLOR_OF, but PLASMA a row of its own */\n'
+                      '#define TINT_OF(s) ((s) == 30 ? 9 : (s) == 31 ? 12 : (s) == 20 ? 15 : (s) < 20 ? (s) % 10 : 10 + ((s) - 20) % 5)      /* freq.h COLOR_OF, but PLASMA a row of its own */\n'
                       'static const u16 TINT[16][3] = {\n' + '\n'.join(lines) + '\n};\n')
     return rows
 

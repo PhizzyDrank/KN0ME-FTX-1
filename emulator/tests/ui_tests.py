@@ -90,7 +90,11 @@ SCENARIOS = {
                     ('custom', 2), ('run', 300), ('shot', 'freq_grey_dialog'),
                     ('tap', 573, 364), ('run', 700), ('shot', 'freq_gradient')],
     'custom_page': [('style', 0), ('custom', None), ('run', 300), ('shot', 'custom_page'), ('custom', 1), ('run', 300), ('shot', 'custom_scope_colors'),
-                    ('tap', 735, 415), ('run', 700), ('custom', 14), ('run', 300), ('shot', 'custom_banner')],
+                    ('tap', 735, 415), ('run', 700), ('custom', 21), ('run', 300), ('shot', 'custom_banner')],
+    # LOOK and CUSTOMIZE: the page, a dark look, a light one, each with its CUSTOMIZE
+    'looks': [('style', 0), ('look', False), ('shot', 'look_page'), ('look', True), ('shot', 'look_customize'),
+              ('look', False), ('tap', 100, 396), ('run', 900), ('shot', 'look_page_light'), ('look', True), ('shot', 'look_customize_light'),
+              ('key', 'FUNC', 1500), ('run', 5000), ('shot', 'look_teletype')],
     'text_color': [('style', 0), ('custom', 3), ('run', 300), ('tap', 478, 282), ('run', 700), ('key', 'MAIN/SUB'), ('run', 600), ('key', 'MAIN/SUB'),
                    ('run', 800), ('shot', 'text_teal_single'), ('custom', 3), ('run', 300), ('shot', 'text_teal_dialog')],
     # Field configuration: the field unit alone, on its battery from power-up (BATTERY:
@@ -138,6 +142,8 @@ def run_scenario(name, steps, fw):
                 p.tap(*a)
             elif op == 'custom':               # FUNC's CUSTOM page, and a tap on what was this cell
                 p.custom(*a)
+            elif op == 'look':                 # FUNC -> LOOK, or on to CUSTOMIZE
+                p.look_page(*a); p.run(300)
             elif op == 'func':                 # FUNC's list: a function by id, on its page
                 p.func_tap(a[0], page=a[1])
             elif op == 'setup_key':            # FUNC's SETUP keys, by the x of their old grid cell

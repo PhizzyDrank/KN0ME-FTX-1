@@ -70,7 +70,7 @@ class Rig:
         self.r, settings = session.resume(fw, self.key) if self.owner and '--fresh' not in sys.argv else (None, None)
         resumed = self.r is not None
         if not resumed:
-            self.r = booted(fw, fresh='--fresh' in sys.argv)
+            self.r = booted(fw, fresh='--fresh' in sys.argv, first=True)
             if settings:
                 session.apply(self.r, fw, settings)
         print('[state]', 'resumed the saved radio' if resumed else
@@ -197,6 +197,7 @@ body{background:#111;color:#ccc;font:14px -apple-system,Helvetica,sans-serif;mar
 .row{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0;max-width:812px}
 button{background:#2a2a2a;color:#eee;border:1px solid #444;border-radius:6px;padding:8px 10px;min-width:72px;font-size:13px}
 button:active{background:#4a6}
+#scr.panel{filter:url(#panel);border-color:#040404}
 #ptt{min-width:160px;font-weight:600;letter-spacing:1px}
 #ptt.on,#lock.on{background:#c22;border-color:#f44;color:#fff}
 #air button.on{background:#2a6b3f;border-color:#4a6;color:#fff}
@@ -206,6 +207,13 @@ button:active{background:#4a6}
 #st{color:#888;font-size:12px}
 select{background:#2a2a2a;color:#eee;border:1px solid #444;border-radius:6px;padding:8px 10px;font-size:13px}
 </style></head><body>
+<!-- the radio's own LCD lifts the middle tones: read off photos of five light styles, 40 shows as 80, 80 as 127, 115 as 166, 160 as 205,
+     205 as 235; a phone's own tone curve is in there too, so it is near, not exact.  The picture the emulator makes is not touched. -->
+<svg width="0" height="0" style="position:absolute"><filter id="panel" color-interpolation-filters="sRGB"><feComponentTransfer>
+<feFuncR type="table" tableValues="0.078 0.126 0.182 0.298 0.364 0.423 0.482 0.538 0.594 0.650 0.693 0.737 0.780 0.819 0.852 0.886 0.919 0.940 0.960 0.980 1.000"/>
+<feFuncG type="table" tableValues="0.078 0.126 0.182 0.298 0.364 0.423 0.482 0.538 0.594 0.650 0.693 0.737 0.780 0.819 0.852 0.886 0.919 0.940 0.960 0.980 1.000"/>
+<feFuncB type="table" tableValues="0.078 0.126 0.182 0.298 0.364 0.423 0.482 0.538 0.594 0.650 0.693 0.737 0.780 0.819 0.852 0.886 0.919 0.940 0.960 0.980 1.000"/>
+</feComponentTransfer></filter></svg>
 <img id="scr" title="click = touch · mouse wheel = main dial" draggable="false">
 <div class="row" id="keys"></div>
 <div class="row" id="knobs"></div>
@@ -217,7 +225,9 @@ select{background:#2a2a2a;color:#eee;border:1px solid #444;border-radius:6px;pad
 <select id="rig" title="Optima: on the SPA-1 amplifier, 100 W. Field: the radio alone, 6 W (10 W on external power)">
 <option value="optima">Radio: Optima (SPA-1)</option><option value="field">Radio: Field</option></select>
 <select id="turbo" title="Real time: taps, long presses and meters behave as on the radio. Turbo: as fast as this Mac can run it">
-<option value="0">Speed: Real time</option><option value="1">Speed: Turbo</option></select></div>
+<option value="0">Speed: Real time</option><option value="1">Speed: Turbo</option></select>
+<select id="lcd" title="Radio's LCD: the colors about as the radio's own screen shows them, washed out as it is. Exact: as the firmware sends them">
+<option value="0">Screen: Exact colors</option><option value="1">Screen: Radio's LCD</option></select></div>
 <div id="st"></div>
 <div class="row" id="appbar" style="display:none"><button id="quit">Quit KN0ME-FTX-1</button>
 <button id="reset" title="forget the saved state and boot the radio clean">Reset Radio</button></div>
@@ -235,6 +245,9 @@ const rig = document.getElementById('rig'); let rigAt = 0;
 rig.onchange = () => { rigAt = Date.now(); post({t:'rig', to: rig.value}); rig.blur(); };
 const turbo = document.getElementById('turbo'); let turboAt = 0;
 turbo.onchange = () => { turboAt = Date.now(); post({t:'turbo', on: turbo.value == '1'}); turbo.blur(); };
+const lcd = document.getElementById('lcd'), lcdSet = () => document.getElementById('scr').classList.toggle('panel', lcd.value == '1');
+try { lcd.value = localStorage.getItem('lcd') == '1' ? '1' : '0'; } catch(e) {}
+lcdSet(); lcd.onchange = () => { lcdSet(); try { localStorage.setItem('lcd', lcd.value); } catch(e) {} lcd.blur(); };
 const KINDS = __KINDS__, air = document.getElementById('air'); let airNow = null, airAt = 0;
 const airSet = k => { airNow = k; for (const b of air.querySelectorAll('button')) { const on = b.dataset.kind == k;
   b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); } };

@@ -108,6 +108,7 @@ def num(v): return ('', (v & 0xFFFFFFFF).to_bytes(4, 'little'))
 def imm(r, v): return ('', bytes([0x75, 0x40 | r, v]))                              # mov.l #v, r
 
 
+AMPV, AMPS = 0x85FF33, (b'TX ONLY', b'ALWAYS', b'TX DIGIT', b'ON DIGIT')      # make_main_custom.py's BARS, a scratch byte
 ONOFF = (b'OFF', b'ON')
 LVNAMES = (b'OFF', b'MAIN', b'SUB', b'MAIN+SUB')            # SETUP's VOICE LEVELER: which receivers' LEVEL is on
 def table(words): return b''.join(w.ljust(21) for w in words)
@@ -339,7 +340,8 @@ prog = [
     b('710104'), call(REGISTER),
     b('710104'), b('fb22'), ('abs', 'LVREC'), b('fb363c'), b('7f8f'), b('710104'), call(REGISTER),
     b('710104'), b('fb22'), ('abs', 'HVREC'), b('fb363c'), b('7f8f'), b('710104'), call(REGISTER),
-    b('710104'), b('fb22'), ('abs', 'MLREC'), b('fb363c'), b('7f8f'), b('710104'), call(REGISTER), b('710104'), b('fb22'), ('abs', 'CPREC'), b('fb363c'), b('7f8f'), b('710104'), call(REGISTER), b('02'),
+    b('710104'), b('fb22'), ('abs', 'MLREC'), b('fb363c'), b('7f8f'), b('710104'), call(REGISTER), b('710104'), b('fb22'), ('abs', 'CPREC'), b('fb363c'), b('7f8f'), b('710104'), call(REGISTER),
+    b('710104'), b('fb22'), ('abs', 'AMREC'), b('fb363c'), b('7f8f'), b('710104'), call(REGISTER), b('02'),
     ('HVKNOB:', b''), ('', H('fb32') + HIDE.to_bytes(4, 'little')), b('6612'), b('6601'), jump(KNOB_STEP),
     *formatter('HVTEXT', HIDE, 'ONOFF', ONOFF), ('HVREC:', b''), ('', bytes(60)),
     ('BLKNOB:', b''), ('', H('fb32') + BCLO.to_bytes(4, 'little')), b('6612'), b('6601'), jump(KNOB_STEP),       # the BCLO box's own switch
@@ -351,6 +353,11 @@ prog = [
     *formatter('MLTEXT', V_LOOK, 'MLNAMES', LOOK_NAMES), ('MLNAMES:', b''), ('', table(LOOK_NAMES)), ('MLREC:', b''), ('', bytes(60)),
     ('CPKNOB:', b''), ('', H('fb32') + V_PIC.to_bytes(4, 'little')), b('6622'), b('6601'), call(KNOB_STEP), ('sub', 'LOOKOUT'), b('02'),
     *formatter('CPTEXT', V_PIC, 'CPNAMES', PIC_NAMES), ('CPNAMES:', b''), ('', table(PIC_NAMES)), ('CPREC:', b''), ('', bytes(60)),
+    # AMMETER, bits 0-1 of its byte (it made room on FUNC's CUSTOM page for the theme set): by way of a byte of our RAM
+    ('AMIN:', b''), ldb(AMMETER), b('643e'), ('', H('fbf2') + AMPV.to_bytes(4, 'little')), b('c3fe'), b('02'),
+    ('AMKNOB:', b''), ('sub', 'AMIN'), ('', H('fb32') + AMPV.to_bytes(4, 'little')), b('6632'), b('6601'), call(KNOB_STEP),
+    ldb(AMPV), b('efe1'), ldb(AMMETER), b('752efc'), b('571e'), ('', H('fbf2') + AMMETER.to_bytes(4, 'little')), b('c3fe'), b('02'),
+    ('AMTEXT:', b''), ('sub', 'AMIN'), *formatter('AMTXT2', AMPV, 'AMNAMES', AMPS), ('AMNAMES:', b''), ('', table(AMPS)), ('AMREC:', b''), ('', bytes(60)),
     ('BLREC:', b''), ('', bytes(60)),                   # filled in by main(): it needs the addresses above
 ]
 
@@ -381,6 +388,7 @@ def main(show=False):
     for tag, menu, cat, index, name, value, last in (('BL', 0, 2, 36, menu_name('BUSY CH LOCKOUT').encode(), BCLO, 1),
             ('LV', 0, 2, 37, menu_name('VOICE LEVELER').encode(), LEV, 3),      # RADIO SETTING, MODE FM
             ('HV', 3, 16, 8, menu_name('HIDE STACKED VIEW').encode(), HIDE, 1),       # DISPLAY SETTING, DISPLAY, after LED DIMMER
+            ('AM', 3, 16, 9, b'AMMETER', AMPV, 3),
             ('ML', 3, 22, 0, menu_name('METER LOOK').encode(), V_LOOK, 3), ('CP', 3, 22, 1, menu_name('C4FM PICTURE').encode(), V_PIC, 2)):      # METER, above SQ9PD's four of GHOST
         rec = bytearray(bytes([1, 0, 0, menu, cat, index]) + name.ljust(21) + bytes(33))
         for o, v in ((28, at[tag + 'TEXT']), (32, at[tag + 'KNOB']), (36, ITEM_F3), (48, value)): rec[o:o + 4] = v.to_bytes(4, 'little')

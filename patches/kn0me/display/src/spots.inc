@@ -83,6 +83,7 @@ static const spfont_t *sp_glyph(char c)
 __attribute__((noinline, section(".text5"))) void chaotic_sf_text(u16 *fb, int right, int y, const char *s, u32 c)
 {
     int n = 0; while (s[n]) n++;
+    c = lt_i(c);
     while (n--) {
         const spfont_t *g = sp_glyph(s[n]); if (!g) { right -= SP_SPACE; continue; }
         right -= g->adv;
@@ -144,7 +145,8 @@ static void spots_draw(u16 *gr, int y)
     u16 shade[SP_KINDS][16];
     for (int k = 0; k < SP_KINDS; k++)
         for (u32 a = 0; a < 16; a++) {
-            u32 c = KIND[k];
+            u32 c = lt_i(KIND[k]);
+            if (STYLED) { shade[k][a] = (u16)LT->mixc(LT->page(y + 8), c, (int)(a * 31 / 15)); continue; }
             shade[k][a] = (u16)(((c >> 11) * a / 15) << 11 | ((c >> 5 & 63) * a / 15) << 5 | (c & 31) * a / 15);
         }
     short t[2];
@@ -154,18 +156,18 @@ static void spots_draw(u16 *gr, int y)
             for (int n = IS_BAR(l->kind) ? 0 : ticks_of(l, t), i = 0; i < n; i++)
                 for (int row = y - 3; row < y; row++) {
                     u16 *to = gr + row * SCREEN_W + t[i];
-                    if (pass) to[0] = to[1] = KIND[l->kind]; else to[-1] = to[2] = 0;
+                    if (pass) to[0] = to[1] = (u16)lt_i(KIND[l->kind]); else to[-1] = to[2] = (u16)lt_bg(0, row);
                 }
     strip.bare = nlab == 0;
     sp.on = nlab != 0; sp.px = 0;
     for (int row = 0; row < SP_LINES; row++) {
-        for (int x = LINE_X0; x <= LINE_X1; x++) ribbon[x] = 0;
+        for (int x = LINE_X0; x <= LINE_X1; x++) ribbon[x] = (u16)lt_bg(0, y + row);
         if (row < 2) {
             for (const lab_t *l = lab + nlab; l-- > lab;) {
                 if (IS_BAR(l->kind)) {                                      /* a class's segment: a bar, 1 px apart from the next */
                     if (row) for (int x = l->x0 + 1; x < l->x1 - 1; x++) ribbon[x] = shade[l->kind][8];
                 } else
-                    for (int n = ticks_of(l, t), i = 0; i < n; i++) ribbon[t[i]] = ribbon[t[i] + 1] = KIND[l->kind];
+                    for (int n = ticks_of(l, t), i = 0; i < n; i++) ribbon[t[i]] = ribbon[t[i] + 1] = (u16)lt_i(KIND[l->kind]);
             }
         }
         for (const lab_t *l = lab; row > 1 && l < lab + nlab; l++) {

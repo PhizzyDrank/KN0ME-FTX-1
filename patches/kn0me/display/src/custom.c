@@ -5,6 +5,7 @@
  * setting changes; the VOL level follows too.  The other words for what is on are white (23).
  * Memory panels, meter zones and warnings keep their colours. */
 #include "stock.h"
+#include "light.h"
 #include "fm_box_sprites.h"
 
 #define AMBER 0xFC00
@@ -14,6 +15,7 @@
 /* MAIN's NAMES from AMBER on (make_main_custom.py, TEXTS); the colours are freq_palette's */
 static const u16 text_colors[16] = { AMBER, 0x05F6, 0x9D98, 0xFEE0, 0x06A8, 0x05FF, 0xAAFF, 0xD809, 0x633F, 0xFFFF,
                                      0xF985, 0xFBEC, 0xAFE5, 0x8C72, 0x07FF, AMBER };
+__attribute__((section(".light.text"))) u32 chaotic_text_color(int t) { return text_colors[t & 15]; }      /* look_page.inc */
 u16 chaotic_amber = AMBER;                             /* the last one sent: the PMG page's frames carry none */
 
 /* The one indicator left in it: STOP (NB, DNR, the tone words, rings and shift signs are white).
@@ -82,11 +84,37 @@ static FAR void tint(u32 was, u32 now)
     chaotic_tints++;
 }
 
+/* the last frame's layout as another one: Yaesu's painters then draw everything again */
+u8 chaotic_restyle, chaotic_restyled;                  /* the top bar is still to be drawn again; and what FUNC covers, when it goes */
+void chaotic_dv_damage(int x, int y, int w, int h);    /* panel.inc */
+void chaotic_fl_again(void);                           /* func_list.c */
+/* until MAIN's next frame the mirror then tells the wrong layout: our own painters wait for it (half a second at most), or in dual the VOL row drew single's width into the filter box */
+#define TICKS (*(volatile u32 *)0x607C05BCu)
+static u8 turned; static u32 turned_at;
+int chaotic_turning(void)
+{
+    if (turned && (*(volatile u8 *)0x60935BB5u != turned - 1 || TICKS - turned_at >= 50)) turned = 0;
+    return turned;
+}
+void chaotic_box_again(void);                          /* func_list.c */
+void chaotic_light_changed(void)
+{
+    volatile u8 *was = (volatile u8 *)0x60935BB5u;
+    u16 *gr0 = fb_from_handle(GR0_HANDLE);
+    if (gr0 && !STYLED) for (int i = 0; i < SCREEN_W * 480; i++) gr0[i] = 0;
+    else if (gr0) lt_page_rect(gr0, 0, 0, SCREEN_W, 480);
+    chaotic_box_again();
+    if (!chaotic_turning()) *was = *was == 2 ? 0 : 2;      /* two changes before a frame: turned once, or it is back where it was */
+    turned = (u8)(*was + 1); turned_at = TICKS; chaotic_tints++; chaotic_restyle = 1; chaotic_fl_again();
+    chaotic_dv_damage(0, 0, SCREEN_W, 480);
+}
 void chaotic_key_tick(void);      /* scope_line.inc */
 int chaotic_dv_covers(int x);                          /* panel.inc */
 u8 chaotic_mb[15];
 void chaotic_pmg_take(const u8 *f);                    /* pmg.c */
-static u8 af_look;                                     /* A-COLOR, bit 7 AF BARS */
+u8 chaotic_pmg_meters;                                 /* METER LOOK as the PMG page has it: bit 0, bit 2 (style.c) */
+static u8 af_look;                                     /* A-COLOR */
+extern u8 chaotic_vis; void chaotic_vis_forget(int x, int none);      /* visual.inc: VISUALIZER, 0 OFF (Yaesu's own), 1 BARS ... 5 FILTER */
 static void take(const u8 *f)                          /* a frame, command first: METER_BLOCK() and T-COLOR */
 {
     if (RAW_FRAME(f[0])) return;
@@ -95,29 +123,41 @@ static void take(const u8 *f)                          /* a frame, command first
         if ((f[0x9C] & 0xC0) != 0xC0) return;
         if (part >> 1 != 0x10) { chaotic_pmg_take(f); return; }
         static const u8 TO[2][5] = {{6, 1, 5, 8, 4}, {3, 9, 13, 14, 10}};     /* PO, SWR, ALC, COMP, ID; VDD, TEMP, AMMETER, T-COLOR, AMMETER's gauge */
-        for (int i = 0; i < 5; i++) chaotic_mb[TO[part & 1][i]] = f[0x9E + i];
-        if (part & 1) chaotic_mb[0] = 0xC5;
+        for (int i = 0; i < 5; i++) chaotic_mb[TO[part & 1][i]] = f[0x9E + i] & (part & 1 && i == 4 ? 0x40 : 0xFF);
+        if (part & 1) { chaotic_mb[0] = 0xC5; chaotic_pmg_meters = f[0xA2] >> 5 & 5; }
     } else if (f[0x7C] == 0xC5) for (int i = 0; i < 15; i++) chaotic_mb[i] = f[0x7C + i];
     if (pmg ? part & 1 : f[0x7C] == 0xC5) {
-        if (!pmg) af_look = f[0x87] & 0x9F;            /* bit 6: DV METER, panel.inc; bit 5: SCOPE GRID's (scope_grid.c) */
-        u32 c = text_colors[chaotic_mb[14] >> 4];
+        if (!pmg) af_look = f[0x87] & 0x1F;            /* bits 6, 7: VISUALIZER's (visual.inc); bit 5: SCOPE GRID's (scope_grid.c) */
+        u32 c = LIGHT ? AMBER : text_colors[chaotic_mb[14] >> 4], t = chaotic_mb[14] >> 4 > 14 ? 0 : chaotic_mb[14] >> 4;
+        if (t != lt_t) { lt_t = (u8)t; if (STYLED) { lt_forget(); chaotic_tints++; } }
         if (c != chaotic_amber) { tint(chaotic_amber, c); chaotic_amber = (u16)c; }
     }
 }
+
+__attribute__((section(".light.text"))) void chaotic_take(const u8 *f) { take(f); }      /* look_page.inc: before a page with it is drawn */
 
 #define PAGE_WORD ((const char *volatile *)0x607C1F34u) /* the word under the FUNC grid's dots, by page: was SSB, SSB, CW, FM/C4FM */
 #define WORD_SCALE ((volatile u32 *)0x607C1C30u)        /* width of the status bar's word, a float by function id */
 
 u8 chaotic_lock_down;                                   /* MAIN has had the FUNC knob's press: its release goes too (hook_custom.S) */
 u8 chaotic_under;                                       /* the last screen that was not the value banner (0x31): it stands on home or FUNC */
+/* STYLE from a frame: before the first of Yaesu's painters gets it (func_list.c, chaotic_vfo_paint), so none draws in the old one */
+void chaotic_style_take(const u8 *nf)
+{
+    if (RAW_FRAME(nf[0])) return;
+    if (nf[1] == 4) { if ((nf[0x9C] & 0xC0) == 0xC0 && nf[0x9D] == 0x21) LT->want(nf[0xA2] >> 1 & 15); }      /* PMG's own part (make_main_pmg.py) */
+    else if (nf[0x7C] == 0xC5) LT->want((nf[0x86] >> 2 & 3) | (nf[0x88] >> 5 & 3) << 2);
+}
 FAR void chaotic_custom_tick(void)                     /* the clock hook, every frame, and the meter routine */
 {
     if (*(volatile const u8 *)0x60935BB4u != 0x31) chaotic_under = *(volatile const u8 *)0x60935BB4u;
     static const struct { char name[12]; u32 scale; } own[16] __attribute__((section(".rodata2"))) = {
         { "F-COLOR", 0x3F666666 }, { "T-COLOR", 0x3F666666 }, { "RING VFO", 0x3F4CCCCD }, { "RING MEM", 0x3F3D70A4 }, { "LED DIM", 0x3F666666 },
-        { "", 0 }, { "AMMETER", 0x3F4CCCCD }, { "MEM DISP", 0x3F3D70A4 }, { "GRID", 0x3F800000 }, { "SPOTS", 0x3F800000 }, { "A-COLOR", 0x3F666666 }, { "AF BARS", 0x3F59999A }, { "DV METER", 0x3F3D70A4 }, { "THEME", 0x3F800000 },
+        { "", 0 }, { "LOOK", 0x3F800000 }, { "MEM DISP", 0x3F3D70A4 }, { "GRID", 0x3F800000 }, { "SPOTS", 0x3F800000 }, { "A-COLOR", 0x3F666666 }, { "VISUALIZER", 0x3F28F5C3 }, { "DV METER", 0x3F3D70A4 }, { "THEME", 0x3F800000 },
         { "WIDGET", 0x3F59999A }, { "GLYPH", 0x3F800000 } };
     take((const u8 *)0x60935BB4u);
+    LT->want(STYLED);                                  /* TINT follows T-COLOR.  The style itself only from a frame a painter has in hand: the place on Yaesu's stack where it is built holds anything between two frames (GHOST for a tick) */
+    EDIT_BOX = LIGHT ? lt_i(0xFC00) : chaotic_amber;
     chaotic_key_tick();
     if (!LABEL[0x90]) {                                 /* Yaesu's start-up copies his tables here, ours empty */
         for (int i = 0; i < 16; i++) if (own[i].scale) { LABEL[0x90 + i] = own[i].name; WORD_SCALE[0x90 + i] = own[i].scale; }
@@ -135,7 +175,11 @@ void chaotic_banner_value(u16 *fb, const u8 *s, int y, int x, int size, const vo
     if (ours && g) chaotic_glyph(fb, g, x + n * size, y + (size - 57) / 2, 3);
     else ((void (*)(u16 *, const u8 *, int, int, int, const void *))IMG(0x62E98))(fb, s, y, x, size, font);
 }
-#define chaotic_take_new() take((const u8 *)0x606E3CD4u)     /* the frame being drawn: the mirror above follows after it */
+/* the frame being drawn: the mirror above follows after it.  Not while the meter routine draws something again of its own accord, from the
+ * mirror: that place is Yaesu's stack, and between two frames it holds leftovers, a frame with another T-COLOR among them (
+ * each such reading was a change, each change drew the ATT row again, which read it again) */
+u8 chaotic_idle;
+#define chaotic_take_new() take((const u8 *)(chaotic_idle ? 0x60935BB4u : 0x606E3CD4u))
 
 /* the PAGE soft key: MAIN's "2/4" as a row of bars, the open page's lit, alone in the middle of its key. In Yaesu's EDIT (PAGE held) the word stays, it names the mode, and the bars take the value's row.
  * Every bar is drawn each time; Yaesu paints the key's picture before its words. The lit one follows T-COLOR, as the number did. */
@@ -176,6 +220,7 @@ int chaotic_key_text(u16 *fb, const u16 *g, int n, int size, int line, u32 fg, u
     if (fg == LAMP_FG) {
         const u16 *l = chaotic_lamp();
         fg = l[31]; bg = l[14];
+        if (LIGHT) fg = 0xFFFF | LIT_C, bg = lt_litkey(7, 16) | LIT_C;
     }
     return draw_text(fb, g, n, size, line, fg, bg, x, y, a, b, align);
 }
@@ -186,7 +231,7 @@ u32 chaotic_frame_colour(u32 c)
 {
     if (c != 0xF980 && c != AMBER) return c;
     chaotic_take_new();
-    return chaotic_amber;
+    return STYLED ? lt_i(chaotic_amber) | LIT_C : chaotic_amber;            /* its corner pixels are written past our fill */
 }
 
 /* the ATT row's value sprites: orange by coverage (red = coverage, no blue) */
@@ -206,16 +251,17 @@ FAR void chaotic_value_sprite(u16 *fb, int y, int x, const ysprite_t *s)
     }
 }
 
-/* AF BARS. Yaesu's painters take a height per sample from a list
+/* VISUALIZER's BARS, once AF BARS. Yaesu's painters take a height per sample from a list
  * on their stack; here each group of samples takes its highest, and the last of the group none. The drawing itself is his.
  * kind: -1 the AF-FFT, 391 samples; else the filter's, 200, in mode 2 and 3 (dual) only every second one drawn; x = its left edge */
 void chaotic_af_columns(u8 *h, int kind, int x)
 {
     int dual = kind == 2 || kind == 3, n = kind < 0 ? 391 : 200, pitch = dual ? 6 : 5;
+    if (kind >= 0) chaotic_vis_forget(x, chaotic_dv_covers(x));
     if (kind >= 0 && chaotic_dv_covers(x)) { for (int i = 0; i < n; i++) h[i] = 0; return; }      /* a digital call's panel is there */
-    if (!af_look) return;
+    if (!af_look && chaotic_vis != 1) return;
     if (dual) for (; n > 196; ) h[--n] = 0;              /* his last two columns are on the window's frame and past it: bright, they show */
-    if (!(af_look & 0x80)) return;
+    if (chaotic_vis != 1) return;
     for (int i = 0; i < n; i += pitch) {
         int m = 0, e = i + pitch < n ? i + pitch : n;
         for (int k = i; k < e; k++) if (h[k] > m) m = h[k];

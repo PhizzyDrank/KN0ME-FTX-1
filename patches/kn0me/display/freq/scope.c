@@ -36,7 +36,8 @@ static const u16 his[YAESUS][9] __attribute__((section(".tiles"))) = {
 };
 static u8 extra;                         /* 0, or 1 CRIMSON, 2 OCEAN: frame data 0x89 bits 2-3; data 6 then carries the colour it borrows from */
 
-FAR u32 scope_shade(int k, int i)                                       /* i = 0 (strong) to 63; k below 0: a tile of his, -12 to -1 */
+__attribute__((section(".tiles.text"), noinline)) u32 scope_shade(int k, int i) { return LIGHT ? LT->sig(0, k + YAESUS, i) : scope_dark(k, i); }
+FAR u32 scope_dark(int k, int i)                                       /* i = 0 (strong) to 63; k below 0: a tile of his, -12 to -1 */
 {
     const u16 *a = (k < 0 ? his[YAESUS + k] : own[k].shade) + ((63 - i) >> 3);
     u32 n = (63 - i) & 7, out = 0;
@@ -48,23 +49,81 @@ FAR u32 scope_shade(int k, int i)                                       /* i = 0
     return out;
 }
 
+/* Both waterfalls keep their lines as pixels, in rings of which Yaesu copies what shows to the glass on every turn: the flat scope's 213 lines (SQ9PD's
+ * time marks lie right behind them, from 0x609D5290), the AF-FFT's 86.  A new colour reached the lines drawn after it only, the old ones scrolled
+ * out.  So every pixel of a ring goes from its shade in the table before to the
+ * shade of the same level now, once per change; what is in no table (a mark) stays.
+ * ring_keep(table, k) before the change, ring_colour(table, k, first, last) after it: 256 shades by level, at each of k tables 0x202 bytes apart. */
+#define HASH(c) (((c) ^ (c) >> 7) & 255)
+static u16 was[2][256] __attribute__((section(".tiles.ram")));
+static u32 to[256] __attribute__((section(".tiles.ram")));              /* old shade | new << 16; 0: free */
+
+__attribute__((section(".tiles.text"), noinline)) void ring_keep(const u16 *table, int tables)
+{
+    for (int k = 0; k < tables; k++, table += 0x101) for (int i = 0; i < 256; i++) was[k][i] = table[i];
+}
+__attribute__((section(".tiles.text"), noinline)) void ring_colour(const u16 *table, int tables, u16 *p, const u16 *end)
+{
+    u32 n = 0, h, same = 1, black = 0x10000;                             /* the new shade of 0, whose entry could look free */
+    for (int i = 0; i < 256; i++) to[i] = 0;
+    for (int k = 0; k < tables; k++, table += 0x101) for (int i = 0; i < 256; i++) {    /* from the weakest: where two levels had one shade, the weaker is far more common */
+        u32 a = was[k][i], b = table[i];
+        same &= a == b;
+        if (!a) { if (black > 0xFFFF) black = b; continue; }
+        for (h = HASH(a); to[h] && (to[h] & 0xFFFF) != a; h = (h + 1) & 255) ;
+        if (!to[h] && n < 160) { to[h] = a | b << 16; n++; }
+    }
+    if (same) return;
+    u32 last = 0x10000, now = 0;
+    for (; p < end; p++) {
+        u32 a = *p;
+        if (a != last) {
+            last = now = a;
+            if (!a) { if (black <= 0xFFFF) now = black; }
+            else
+            for (h = HASH(a); to[h]; h = (h + 1) & 255) if ((to[h] & 0xFFFF) == a) { now = to[h] >> 16; break; }
+        }
+        *p = (u16)now;
+    }
+}
+
+/* the waterfalls lie on a layer where 0 is "nothing here": in a style the page would show through the weakest shade, brighter than a signal */
+__attribute__((section(".tiles.text"), noinline)) void no_hole(u16 *t, int n) { if (STYLED) for (int i = 0; i < n; i++) if (!t[i]) t[i] = 0x0020; }
+
+static void colour(void *scope, u32 c, u32 d);
 /* for 0xC0C0C(scope, colour, colour), from 0x61390 */
 ARM void scope_colour(void *scope, u32 c, u32 d)
 {
+    u16 *table = (u16 *)((u8 *)scope + 0x2E06), *ring = (u16 *)((u8 *)scope + 0x19C90);        /* by level; the second table is the lit passband's */
+    ring_keep(table, 2); colour(scope, c, d); ring_colour(table, 2, ring, ring + 213 * 800);
+}
+
+FAR static void colour(void *scope, u32 c, u32 d)
+{
     void (*stock)(void *, u32, u32) = (void (*)(void *, u32, u32))IMG(0xC0C0C);
+    u32 like;
+    if (LIGHT) {
+        LT->d = c = extra ? 15 + extra : c;
+        for (int i = 0; i < 64; i++) STRIP[i] = (u16)LT->sig(0, (int)c, i);
+        like = 3; goto lend;
+    }
     if (extra) c = 3 + extra;
-    else if (c < YAESUS) { stock(scope, c, d); return; }
+    else if (c < YAESUS) { stock(scope, c, d); goto out; }
     else c -= YAESUS;
     for (int i = 0; i < 64; i++) STRIP[i] = (u16)scope_shade((int)c, i);
-    u32 like = own[c].like;
+    like = own[c].like;
+lend:;
     const void *his = STRIPS[like];
     STRIPS[like] = PICTURE; stock(scope, like, like); STRIPS[like] = his;       /* the scope keeps the address it was given */
+out:
+    no_hole((u16 *)((u8 *)scope + 0x2E06), 2 * 0x101);
 }
 
 /* for 0xC7F38(colour), from 0x4460C: the colour of the flat scope's trace */
 ARM void scope_trace(u32 c)
 {
-    if (extra) TRACE = own[3 + extra].trace;
+    if (LIGHT) TRACE = (u16)LT->trace(0, (int)(extra ? 15 + extra : c));
+    else if (extra) TRACE = own[3 + extra].trace;
     else if (c < YAESUS) ((void (*)(u32))IMG(0xC7F38))(c);
     else TRACE = own[c - YAESUS].trace;
 }
@@ -75,8 +134,9 @@ ARM void scope_take(const u8 *now)
 {
     u32 e = now[0x8A] >> 2 & 3;
     if (e > 2) e = 0;
-    if (e == extra) return;
-    extra = (u8)e;
+    static u8 lset_was;
+    if (e == extra && lset_was == STYLED) return;
+    extra = (u8)e; lset_was = (u8)STYLED;
     u8 a = 0, b = 0;
     ((void (*)(u32, u8 *, u8 *))IMG(0x410B8))(now[7], &a, &b);
     ((void (*)(u32, u32))IMG(0x61384))(a, b);

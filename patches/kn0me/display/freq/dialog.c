@@ -41,7 +41,7 @@ rec freq_touch[RECS] = { [RECS - 1] = { BOX_X, BOX_Y, BOX_W, BOX_H, 255 } };
 static const u8 scope_id[YAESUS] = { 0x45, 0x46, 0x47, 0x48, 0x49, 0x4A, 0x4B, 0x4C, 0x4D, 0x4E, 0x4F, 0x54 };
 static const u8 tiles[5] = { SCOPES, STYLES, COLORS + MORE, AUDIOS, THEMES };
 #define FAR __attribute__((section(".af")))          /* the blob is full (freq.ld) */
-#define MORE_FN __attribute__((section(".more"), noinline))      /* and .af nearly: THEME's tiles go above scope.c */
+#define MORE_FN __attribute__((section(".tiles.text"), noinline))      /* and .af nearly: THEME's tiles go above scope.c */
 
 FAR static void layout(int mode)
 {
@@ -70,10 +70,23 @@ FAR static void text(u16 *fb, const char *s, int size, u32 fg, u32 bg, int x, in
     draw_text(fb, w, n, size, size, fg, bg, x, y, 0, 0, 1);
 }
 
+/* light tiles and dark ones, digits and slopes: a dark tick with a white edge round it reads on all */
+__attribute__((section(".tiles.text"), noinline)) static void light_tick(u16 *fb, const rec *t, const sprite *k)
+{
+    const u16 *s = k->px;
+    for (int pass = 0; pass < 2; pass++) for (int y = -2; y < k->h + 2; y++) for (int x = -2; x < k->w + 2; x++) {
+        int a = 63, n = pass ? 0 : 2;
+        for (int j = y - n; j <= y + n; j++) for (int i = x - n; i <= x + n; i++)
+            if (j >= 0 && j < k->h && i >= 0 && i < k->w && (s[j * k->w + i] >> 5 & 63) < a) a = s[j * k->w + i] >> 5 & 63;
+        u16 *p = fb + (t->y + (t->h - k->h) / 2 + y) * SCREEN_W + t->x + (t->w - k->w) / 2 + x;
+        if (a < 63) *p = (u16)LT->mixc(*p, pass ? LT->s->label.r >> 3 << 11 | LT->s->label.g >> 2 << 5 | LT->s->label.b >> 3 : 0xFFFF, (63 - a) / 2);
+    }
+}
 FAR static void tick(u16 *fb, const rec *t)                    /* Yaesu's tick, off his white tile, darkening what is under it */
 {
     const sprite *k = WHITE_TICK;
     const u16 *s = k->px;
+    if (LIGHT) { light_tick(fb, t, k); return; }
     for (int y = 0; y < k->h; y++) {
         u16 *p = fb + (t->y + (t->h - k->h) / 2 + y) * SCREEN_W + t->x + (t->w - k->w) / 2;
         for (int x = 0; x < k->w; x++, p++) {
@@ -83,14 +96,15 @@ FAR static void tick(u16 *fb, const rec *t)                    /* Yaesu's tick, 
     }
 }
 
-FAR static void freq_tile(u16 *fb, const rec *t, int i, int solid, int on, int cursor)       /* i = the style, freq_shade() */
+u32 freq_tile_shade(int style, int y, int h);
+MORE_FN static void freq_tile(u16 *fb, const rec *t, int i, int solid, int on, int cursor)       /* i = the style, freq_shade() */
 {
     int e = cursor ? 6 : 3;                                     /* black between the cursor's frame and the colour */
     int h = t->h - 6, w = t->w - 2 * e;
     fill_rect(fb, 0x0020, t->y, t->x, t->w, t->h);             /* the stock tiles' black edge */
-    if (solid || !GRADIENT(i)) fill_rect(fb, freq_palette[i].solid, t->y + e, t->x + e, w, t->h - 2 * e);
+    if (solid || i < COLORS) fill_rect(fb, (LIGHT && !solid ? LT->freq(i, 0, 1) : LIGHT ? LT->textc(i) : freq_palette[i].solid) | LIT_C, t->y + e, t->x + e, w, t->h - 2 * e);
     else for (int y = e - 3; y < h + 3 - e; y++)
-        fill_rect(fb, freq_shade(i, y, h), t->y + 3 + y, t->x + e, w, 1);
+        fill_rect(fb, freq_tile_shade(i, y, h) | LIT_C, t->y + 3 + y, t->x + e, w, 1);
     if (on) tick(fb, t);
     if (cursor) draw_mark(fb, t->y, t->x, t->w, t->h, 3);
 }
@@ -151,14 +165,14 @@ MORE_FN static void theme_tile(u16 *fb, const rec *t, int k, int on, int cursor)
 {
     static const signed char at[4] = { -1, 21, 51, 61 };       /* "14.2", fitted (3 px between digits, 2 around the point), centred */
     static const u8 digit[4] = { 1, 4, 12, 2 };
-    const u8 *p = theme[k];
+    const u8 *p = LIGHT ? &LT->s->pool->theme[k].f : theme[k];
     fill_rect(fb, 0x0020, t->y, t->x, t->w, t->h);             /* not 0: on this layer 0 lets the page show through */
     for (int j = 0; j < 4; j++) theme_digit(fb, t->y + 1, t->x + at[j], t->x + t->w, SMALL_DIGITS[digit[j]], p[0]);
     for (int x = 0; x < t->w; x++) {
         int i = 63 - x * 63 / (t->w - 1);                       /* weak on the left, strong on the right */
-        u32 s = p[1] < YAESUS ? (*(const u16 *const *)(STRIPS[p[1]] + 4))[i] : scope_shade(p[1] - YAESUS, i);
-        fill_rect(fb, s, t->y + 39, t->x + x, 1, 7);
-        fill_rect(fb, p[2] == AUDIOS - 1 ? 0xFFFF : af_shade(p[2], x * 45 / (t->w - 1)), t->y + 46, t->x + x, 1, 4);
+        u32 s = p[1] < YAESUS && !LIGHT ? (*(const u16 *const *)(STRIPS[p[1]] + 4))[i] : scope_shade(p[1] - YAESUS, i);
+        fill_rect(fb, s | LIT_C, t->y + 39, t->x + x, 1, 7);
+        fill_rect(fb, (p[2] == AUDIOS - 1 && !LIGHT ? 0xFFFF : af_shade(p[2], x * 45 / (t->w - 1))) | LIT_C, t->y + 46, t->x + x, 1, 4);
     }
     if (on) tick(fb, t);
     if (cursor) draw_mark(fb, t->y, t->x, t->w, t->h, 3);
@@ -205,11 +219,11 @@ void freq_dialog(const u8 *now, const u8 *before, int force)
         text(fb, title[n.mode], 25, 0xFFFF, 0x3186, 400, BOX_Y + 9);
         for (int i = 0; i < count; i++) {
             const rec *t = &freq_touch[i];
-            if (n.mode == 2) text(fb, name[i], 18, freq_palette[i].solid, 0x18E4, t->x + 62, t->y + 49);
+            if (n.mode == 2) text(fb, LIGHT ? LT->s->pool->text[i < 10 ? (i + 8) % 10 : i].name : name[i], 18, LIGHT ? 0xFFFF : freq_palette[i].solid, 0x18E4, t->x + 62, t->y + 49);
             if (n.mode == 1 || n.mode == 2) continue;
-            if (n.mode == 4) { text(fb, theme_name[i], 18, 0xFFFF, 0x18E4, t->x + 52, t->y + 55); continue; }
+            if (n.mode == 4) { text(fb, LIGHT ? LT->s->pool->theme[i].name : theme_name[i], 18, 0xFFFF, 0x18E4, t->x + 52, t->y + 55); continue; }
             int v = i + !n.mode;
-            text(fb, !v ? "ORIGINAL" : n.mode == 3 ? af_pal[v - 1].name : scope_name[v - 1], 18, 0xFFFF, 0x18E4, t->x + 52, t->y + 55);
+            text(fb, LIGHT ? (n.mode == 3 ? LT->s->pool->audio : LT->s->pool->scope)[i].name : !v ? "ORIGINAL" : n.mode == 3 ? af_pal[v - 1].name : scope_name[v - 1], 18, 0xFFFF, 0x18E4, t->x + 52, t->y + 55);
         }
     }
     /* only what changed: a click of the knob repaints two tiles */
@@ -217,12 +231,12 @@ void freq_dialog(const u8 *now, const u8 *before, int force)
         int on = n.pick == i, cur = n.cursor == i;
         if (!all && on == (b.pick == i) && cur == (b.cursor == i)) continue;
         int ink = now[0x8A] >> 4;                       /* T-COLOR: 0 AMBER ... 9 WHITE, then as in the palette */
-        if (i >= count) key(fb, &freq_touch[i], i == count ? "DEFAULT" : "BACK", i == count ? 18 : 25, cur, freq_palette[ink < COLORS ? (ink + 2) % COLORS : ink < COLORS + MORE ? ink : 2].solid);
+        if (i >= count) key(fb, &freq_touch[i], i == count ? "DEFAULT" : "BACK", i == count ? 18 : 25, cur, LIGHT ? 0xFC00 : freq_palette[ink < COLORS ? (ink + 2) % COLORS : ink < COLORS + MORE ? ink : 2].solid);
         else if (n.mode == 4) theme_tile(fb, &freq_touch[i], i, on, cur);
         else if (n.mode == 1 || n.mode == 2) freq_tile(fb, &freq_touch[i], i, n.mode == 2, on, cur);
         else {
             int c = i + !n.mode;                        /* COLOR-c; 0 the audio windows' original */
-            if (n.mode && c == AUDIOS - 1) freq_tile(fb, &freq_touch[i], 1, 1, on, cur);      /* A-COLOR's WHITE, flat */
+            if (n.mode && c == AUDIOS - 1 && !LIGHT) freq_tile(fb, &freq_touch[i], 1, 1, on, cur);      /* A-COLOR's WHITE, flat */
             else if (n.mode) freq_tile(fb, &freq_touch[i], STYLES + (c ? 20 + c : 0), 0, on, cur);    /* A-COLOR's own */
             else freq_tile(fb, &freq_touch[i], STYLES + c, 0, on, cur);
         }

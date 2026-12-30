@@ -35,12 +35,22 @@ static const rgb freq_middle[MORE][2] = {                 /* end of the upper ha
     { {  90, 110, 255 }, {  90, 110, 255 } },
 };
 
-u32 freq_shade(int style, int y, int h)
+__attribute__((section(".tiles.api"), used)) const struct { u32 (*freq)(int, int, int), (*scope)(int, int), (*audio)(int, int); } darks = { freq_dark_shade, scope_dark, af_dark };      /* src/light.c */
+__attribute__((section(".tiles.text"), noinline)) u32 freq_shade(int style, int y, int h)          /* a digit's: the setting, 0-31 */
 {
-    if (style >= STYLES) {                      /* a tile of D-COLOR's (STYLES + 1 to 18; Yaesu's twelve whole) or A-COLOR's (STYLES, then STYLES + 20 + c): down to the dim end, not the black */
+    return LIGHT ? LT->freq(style, y, h) : freq_dark_shade(style, y, h);
+}
+/* a tile of a dialog: 30 on are not the setting's there */
+__attribute__((section(".tiles.text"), noinline)) u32 freq_tile_shade(int style, int y, int h)
+{
+    if (style < STYLES) return freq_shade(style, y, h);
+    {                      /* a tile of D-COLOR's (STYLES + 1 to 18; Yaesu's twelve whole) or A-COLOR's (STYLES, then STYLES + 20 + c): down to the dim end, not the black */
         int c = style - STYLES, i = y * (c && c < 13 ? 64 : 46) / h;
         return c > 20 || !c ? af_shade(c ? c - 20 : 0, i) : scope_shade(c - 13, i);
     }
+}
+u32 freq_dark_shade(int style, int y, int h)
+{
     int i = COLOR_OF(style);
     const color *c = &freq_palette[i];
     if (!GRADIENT(style) || h < 4) return c->solid;
@@ -65,7 +75,7 @@ u32 freq_shade(int style, int y, int h)
 
 /* Set by the hook on the digit painter (0x3F330) from the frame it is drawing. */
 u8 freq_style;                          /* that frame's setting */
-static u8 drawn[10];                    /* per slot: the setting it was last drawn with */
+static u32 drawn[10];                    /* per slot: the setting it was last drawn with */
 static u8 special;                      /* the digits about to be drawn have code 7: use freq_style */
 
 /* now = the frame (command byte first).  Returns the painter's force flag. */
@@ -73,8 +83,9 @@ u32 freq_digits_begin(const u8 *now, u32 force, u32 slot)
 {
     u32 s = now[1 + STYLE_BYTE] & 31;            /* bits 5-7: the scope line's (scope_line.inc) */
     if (now[1] != 4 && (u8)(now[0] - 0x43) > 2 && now[0x7C] == 0xC5) af_take(now[0x87]), scope_take(now);     /* METER_BLOCK(), and data 0x86; data 0x89 */
-    freq_style = s < STYLES ? s : 0;
-    if (slot < sizeof drawn && drawn[slot] != freq_style) { drawn[slot] = freq_style; force = 1; }
+    freq_style = s;
+    u32 key = freq_style | (STYLED ? STYLED << 5 | LT->page(0) << 16 : 0);       /* the style too, and its page, which the digits' edges are mixed with */
+    if (slot < sizeof drawn / 4 && drawn[slot] != key) { drawn[slot] = key; force = 1; }
     return force;
 }
 
@@ -83,6 +94,11 @@ u32 freq_tint(u32 code)
 {
     static const u16 tint[7] = { 0xFFFF, 0xFC00, 0xF800, 0x633F, 0x8410, 0x05F6, 0x9D98 };
     code &= 7;
+    if (LIGHT) {
+        static const u8 of[7] __attribute__((section(".tiles"))) = { 1, 2, 0, 0, 0, 3, 4 };
+        special = code == 7;
+        return code == 2 ? 0xC062 : code == 4 ? 0x84B4 : LT->freq(special ? freq_style : of[code], 0, 1);
+    }
     special = code == 7;
     return special ? freq_palette[COLOR_OF(freq_style)].solid : tint[code];
 }
@@ -157,6 +173,7 @@ void freq_digit(u16 *fb, int y, int x, const mask *m, u32 colour, const u16 *pos
                 u32 v = *a++;
                 if (v >= 31) *p = c;
                 else if (!v) continue;
+                else if (STYLED) *p = LT->mixc(*p ? *p : LT->page(y + (int)row), c, (int)v);
                 else if (*p) *p = stock_blend(31, *p, v, c);    /* the neighbour's edge */
                 else {
 #define PART(q) ((q) * v * 2115 >> 16)                          /* / 31 */

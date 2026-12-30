@@ -108,7 +108,15 @@ chaotic_clear_hook:
     str     r12, [sp]
     bl      chaotic_damage
     add     sp, sp, #8
+    ldm     sp, {r0-r3}
+    ldr     r12, [sp, #24]
+    sub     sp, sp, #8
+    str     r12, [sp]
+    bl      lt_clear
+    add     sp, sp, #8
+    cmp     r0, #0
     pop     {r0-r3, r12, lr}
+    bxne    lr
     push    {r4-r8, lr}             @ the two displaced instructions
     lsl     r7, r3, #1
     ldr     pc, =0x6046250C

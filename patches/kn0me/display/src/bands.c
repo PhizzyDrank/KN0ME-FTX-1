@@ -9,7 +9,7 @@
  *
  * Everything is judged on the TX frequency (frame 0x0D: without RX CLAR) and
  * the mode.  It informs; it never blocks the transmitter. */
-#include "stock.h"
+#include "light.h"
 
 #define C_WHITE 0xFFFF
 #define RGB(r, g, b) ((r) >> 3 << 11 | (g) >> 2 << 5 | (b) >> 3)
@@ -130,8 +130,10 @@ static void tag_draw(u16 *fb, int y, int colour)
     if (w) fill_rect(fb, 0, y, x, x + w > TAG_X1 ? TAG_X1 - x : w, TAG_ROWS);      /* its own width: the boxes beside the width key are further right (strip.c) */
     u16 *shade = tag_shade;
     u32 c = COL[colour == K_RED ? K_RED : K_GREY];      /* the tag: grey words, red where you may not transmit */
+    if (LIGHT) c = colour == K_RED ? 0x7001 | LIT_C : lt_i(RGB(205, 205, 205)) | LIT_C;      /* small and straight on the page: deeper than a mark, or it is lost there */
     for (u32 a = 0; a < 16; a++) {
         u32 r = (c >> 11) * a / 15, b = (c & 31) * a / 15;
+        if (STYLED) { shade[a] = (u16)LT->mixc(LT->page(y + 9), lt_i(c), a * 31 / 15); continue; }
         shade[a] = (u16)(r << 11 | ((c >> 5 & 63) * a / 15) << 5 | (b + (b == r)));      /* never a white letter's shade (its red = its blue): tag_wipe took the memory number's edge with it */
     }
     int pen = x;
@@ -206,13 +208,14 @@ static cell_t cell(char c)              /* a letter's shades: the tag's, or the 
 static int dv_w(const char *s) { int w = 0; for (; *s; s++) w += cell(*s).adv; return w; }
 static int dv_text(u16 *fb, int x, int y, const char *s, u32 c)     /* onto what is there; returns where the next letter goes */
 {
+    c = lt_i(c);
     for (; *s; s++) {
         cell_t g = cell(*s);
         for (int i = 0, n = g.w * g.h; i < n; i++) {
             int a = g.q[i >> 1] >> (i & 1 ? 4 : 0) & 15;
             if (!a) continue;
             u16 *p = &fb[(y + g.top + i / g.w) * SCREEN_W + x + g.xoff + i % g.w];
-            int b = a == 15 ? 0 : *p, B = 15 - a;
+            int b = a == 15 ? 0 : (int)lt_bg(*p, y + g.top + i / g.w), B = 15 - a;
             *p = (u16)(((c >> 11) * (u32)a + (u32)((b >> 11) * B)) / 15 << 11 | ((c >> 5 & 63) * (u32)a + (u32)((b >> 5 & 63) * B)) / 15 << 5 | ((c & 31) * (u32)a + (u32)((b & 31) * B)) / 15);
         }
         x += g.adv;
@@ -434,9 +437,19 @@ static void run(int lo, int hi, u16 c)
 /* c * k / 256, ordered dither (4x4 Bayer): Yaesu's gradients, smooth */
 static u16 dim(u16 c, int k, int x, int y)
 {
+    if (STYLED) return (u16)LT->mixc(LT->page(strip.y + y), c, k * 31 / 256);
     static const u8 B[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
     u32 t = B[(y & 3) * 4 + (x & 3)] * 16u + 8, r = (c >> 11) * (u32)k, g = (c >> 5 & 63) * (u32)k, b = (c & 31) * (u32)k;
     return (u16)(((r >> 8) + ((r & 255) > t)) << 11 | ((g >> 8) + ((g & 255) > t)) << 5 | ((b >> 8) + ((b & 255) > t)));
+}
+/* light: the shades turned about, the most is the darkest */
+static u32 lt_strip(u32 c)
+{
+    u32 v = c >> 5 & 63;
+    if ((c >> 11) > v / 2 + 8) return lt_i(c);
+    /* outside the bands, only to listen, CW and data, talk, a calling channel: as far apart as the radio's LCD needs */
+    static const u8 K[5] = {3, 8, 15, 24, 31};
+    return LT->mixc(LT->page(strip.y), lt_s(C_WHITE), K[v < 14 ? 0 : v < 24 ? 1 : v < 42 ? 2 : v < 60 ? 3 : 4]);
 }
 /* rows: 3 on the scale line, or TALL_ROWS lit at the top and fading down, TALL_DY below it (the scale line's row black);
    clear: rows of the room to wipe (a tall ribbon or the spots before) */
@@ -461,14 +474,15 @@ static void strip_draw(u16 *fb, int rows, int clear)
         for (int k = 0; k < 40; k++) run(CB_KHZ[k] * 1000 - CB_BOX, CB_KHZ[k] * 1000 + CB_BOX, COL[k == 8 ? K_LIMIT : K_CB]);
     }
     for (int k = 0; k <= 10; k++) ribbon[LINE_X0 + 79 * k] = C_WHITE;                 /* the stock ticks */
+    if (STYLED) for (int x = LINE_X0; x <= LINE_X1; x++) ribbon[x] = (u16)(ribbon[x] ? lt_strip(ribbon[x]) : LT->page(strip.y));
     if (!strip.on) rows = 3;
     int dy = rows > 3 ? TALL_DY : 0;
     for (int row = 0; row < rows + dy || row < clear; row++) {
         u16 *to = fb + (strip.y + row) * SCREEN_W;
-        int r = row - dy, k = 256 - 154 * r / (rows - 1);                               /* 40 % at the bottom */
+        int r = row - dy, k = 256 - (LIGHT ? 56 : 154) * r / (rows - 1);                /* 40 % at the bottom; a light style 78 %, or the page takes the shades there */
         u16 *out = ribbon + SCREEN_W;                                                   /* this row, then copied in whole words */
         if (r < 0 || r >= rows || (rows == 3 && !strip.on && !r)) {
-            u16 c = r ? 0 : C_WHITE;
+            u16 c = r ? (u16)lt_bg(0, strip.y + row) : (u16)lt_s(C_WHITE);
             for (int x = LINE_X0; x <= LINE_X1; x++) out[x] = c;
         } else if (rows == 3) out = ribbon;
         else
@@ -546,9 +560,10 @@ void chaotic_bands(u16 *fb, int row, int cap_x)         /* cap_x: where CENTER/C
     u16 *line = gr + y * SCREEN_W;
     if (strip.y && strip.y != y) strip.on = 0;                          /* the stock code cleared the old place */
     u16 *mid = line + TALL_DY * SCREEN_W;                               /* our centred ribbon: its end ticks, the scale line's row black */
-    int centred = strip.ext && strip.y == y && !line[LINE_X0] && !line[LINE_X1] && mid[LINE_X0] == C_WHITE && mid[LINE_X1] == C_WHITE;
-    if (!centred && (line[LINE_X0] != C_WHITE || line[LINE_X1] != C_WHITE)) { strip.on = 0; strip.ext = 0; strip.y = 0; spots_forget(); return; }     /* no scale line here */
-    int kept = centred || (strip.y == y && line[LINE_X0 + 1] != (strip.on ? C_WHITE : RIBBON_GREY));        /* white: a fresh stock line */
+    u16 white = (u16)lt_s(C_WHITE), none = (u16)lt_bg(0, y);
+    int centred = strip.ext && strip.y == y && line[LINE_X0] == none && line[LINE_X1] == none && mid[LINE_X0] == white && mid[LINE_X1] == white;
+    if (!centred && (line[LINE_X0] != white || line[LINE_X1] != white)) { strip.on = 0; strip.ext = 0; strip.y = 0; spots_forget(); return; }     /* no scale line here */
+    int kept = centred || (strip.y == y && line[LINE_X0 + 1] != (strip.on ? white : (u16)(STYLED ? lt_strip(RIBBON_GREY) : RIBBON_GREY)));        /* white: a fresh stock line */
     int span = ours && idx < N(KHZ) ? KHZ[idx] * 1000 : 0;
     int start = !(FRAME(0x02) >> 2 & 3) ? (int)be32(0x09) - span / 2 : (int)be32(0x15);
     if (!be32(0x09)) span = 0;

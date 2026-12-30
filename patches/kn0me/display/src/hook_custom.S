@@ -95,7 +95,7 @@ chaotic_lock_press:
     .ltorg
 
     .thumb
-@ AF BARS, once Yaesu's routine has made the list of heights. The AF-FFT's (0xC89D0, bl 0x23244): r2 = the list
+@ VISUALIZER's BARS, once Yaesu's routine has made the list of heights. The AF-FFT's (0xC89D0, bl 0x23244): r2 = the list
     .global chaotic_af_fft_hook
     .type   chaotic_af_fft_hook, %function
     .thumb_func

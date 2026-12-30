@@ -10,7 +10,7 @@ Compared with Yaesu's MAIN V01-13, DISPLAY V01-10 and IFDSP V01-10. **†** mark
 - **S readings past S9** take the VFO's digit colour, on the needle's scale too.
 - **A VFO with no meter** (in split) shows a greyed, empty S meter.
 - **TEMP gauge** in the top bar.
-- **Volts and amps** in the top bar. Volts turn amber below 11.5 V and red below 10.8 V. AMMETER: on transmit only or always, with the gauge or the figure alone.
+- **Volts and amps** in the top bar. Volts turn amber below 11.5 V and red below 10.8 V. AMMETER (SETUP → DISPLAY SETTING → DISPLAY): on transmit only or always, with the gauge or the figure alone.
 
 ## Main screen
 
@@ -18,7 +18,7 @@ Compared with Yaesu's MAIN V01-13, DISPLAY V01-10 and IFDSP V01-10. **†** mark
 - **AGC key** †: how far the AGC has the gain down, in dB and as a column that fills from the top (single and stacked).
 - **ATT, IPO/AMP, DNF and AGC** as four joined keys. Each still opens Yaesu's own choices.
 - **Filter width and shift** beside the mode, in the single layout. On transmit in SSB and AM the width shows the transmit passband.
-- **Neutral look**: tags and indicators in white and dark grey, so they suit any colour theme.
+- **Neutral look**: tags and indicators in white and dark grey, so they suit any look.
 - **Memory channel name** as tall as the frequency, in the frequency's colour or gradient.
 - **Repeater shift sign** in a box of its own beside the VFO or memory tag. On a memory channel the sign, the channel number and the name stand in one row, in every layout.
 - **Indicators as icons**: NB, DNR, the tone mode, the APRS beacon and the repeater shift in small boxes beside the mode key; PROC, KEYER, MONI and BK-IN above the scope. The level (or keyer speed) stands beside its icon where there is room.
@@ -33,24 +33,27 @@ Compared with Yaesu's MAIN V01-13, DISPLAY V01-10 and IFDSP V01-10. **†** mark
 - **Values change in their row**: no box over the list. Another row, a tab or a key acts at once.
 - **PARK FUNCTION KNOB** †: the FUNC knob at home parked, so a bump changes nothing; a function you pick wakes it for 5 seconds. Every value on the FUNC list turns by the knob, except MOX and TUNER.
 - **PMG page as five rows** †, each linked to a memory channel: name, frequency, mode, repeater shift, tone, channel number, level and when it was last heard. The bar meters work there too, and a long press changes their look. No soft keys on this page. Hold a row to pick another memory (touch, dial or FUNC knob); a channel renamed or retuned in MEM follows by itself.
-- **The FUNC knob on the main screen** steps every colour setting and the grid, and the screen follows each click.
+- **The FUNC knob on the main screen** steps the looks, a colour or the grid, and the screen follows each click.
 - **MIC TEST** † (VOICE tab): the microphone's spectrum and a level bar, without transmitting.
 
 ## Colours
 
-All in FUNC → CUSTOM.
+All in FUNC → CUSTOM → LOOK, but for VISUALIZER and the dimmers (CUSTOM).
 
 | Setting | Choices |
 |---|---|
-| THEME | 18 sets that change frequency, text, scope, audio and grid together |
+| LOOK | one tap changes the whole screen, meters and dial ring too. Six dark, four light: MIDNIGHT, PHOSPHOR, ABYSS, HORNET, DARKROOM, NIXIE, CERAMIC, TUNDRA, TELETYPE, BLISS. Each keeps its own changes |
+| CUSTOMIZE | 12 backgrounds, 10 accents that set all the colours at once, and FREQ, TEXT, SCOPE, AUDIO, GRID, METERS, the dial ring and the C4FM meter one by one. DEFAULT resets this look only |
 | FREQ | 10 plain colours and 20 gradients |
 | TEXT | 15 colours for values, and for the lit key and frame in menus |
 | SCOPE | 18, all named: Yaesu's 12 plus NEON, DARK, TOXIC, PLASMA, CRIMSON, OCEAN |
 | AUDIO | 18 for the audio spectrum, oscilloscope and filter window: Yaesu's original, 16 of ours, and white |
-| AUDIO BARS | the audio spectrum as thin columns |
+| VISUALIZER | the audio in the filter's place: OFF, BARS, LINE, MIRROR, WAVE or FILTER; OFF is Yaesu's own spectrum. In FM (and C4FM with DV METER off) it is the wide key right of AGC; hold it for the next |
 | DIAL RING † | 14 colours (Yaesu has 3), chosen separately for VFO and memory, plus the dimmer |
 
-The colour dialogs have a DEFAULT key. **BACKLIGHT** goes one step below 0; that step is not saved.
+**After an update from a build before 2026-12-29g** the radio starts in MIDNIGHT with bar meters; the colours you had are replaced. The light looks have colours of their own under the same settings.
+
+**BACKLIGHT** goes one step below 0; that step is not saved.
 
 ## Scope
 
