@@ -33,6 +33,7 @@ HOOKS = {
     0xC83B0: ('00a0a0e3010058e3', 'chaotic_osc_hook'),     # oscilloscope (MULTI)
     0x247EC: ('0da0a0e1082084e0', 'chaotic_filter_hook'),  # the filter's live spectrum
     0x625A0: ('f8402de90350a0e1', 'chaotic_fill'),         # rectangle fill
+    0x614BC: ('0010a0e198009fe5', 'chaotic_wf_line'),      # the waterfall's next line: three or four a turn with FAST3, FAST4 (speed.c)
     0x3EBE8: ('f04f2de90050a0e1', 'chaotic_clar_hook'),   # CLAR's painter: not in single (the row above the scope says it), stacked's after our boxes made room
     0x25234: ('2600dde51370a0e3', 'chaotic_cap_hook'),    # caption row's PROC, KEYER, MONI, BK-IN: our lamps, packed
 }
@@ -47,6 +48,11 @@ CALLS = {
     0x256B0: ('6af800eb', 'chaotic_filt_line'),
     0x2578C: ('33f800eb', 'chaotic_filt_line'),
     0x257C4: ('25f800eb', 'chaotic_filt_line'),
+    0xC93E0: ('78ffffeb', 'chaotic_frame_check'),      # a frame from MAIN is checked: PMG's readings are taken here, none is missed (custom.c)
+    0x3C9B4: ('151f00eb', 'chaotic_wf_speed'),        # SPEED changed (speed.c)
+    0x4500C: ('e07000eb', 'chaotic_wf_block'),        # ... a spectrum has come
+    0x4510C: ('4478ffeb', 'chaotic_af_end'),          # the audio frame is whole, one buffer: its picture, not the one before (af_live.c)
+    0x45144: ('3678ffeb', 'chaotic_af_end'),          # ... the other
     0x15724: ('679301eb', 'chaotic_link_init'),  # the line to MAIN: our lock made beside his (link.c)
     0xC99DC: ('5e0000eb', 'chaotic_rx_refuse'),          # ... a frame refused: too long, more than there is, its sum wrong
     0xC9AC4: ('240000eb', 'chaotic_rx_refuse'),
@@ -157,6 +163,7 @@ CALLS = {
     0x266F0: ('48f000eb', 'chaotic_rd_filt_frame'),   # ... no outline: a rule between words and picture
     0x3E830: ('118f00eb', 'chaotic_rd_att_bg'),       # ATT row: background columns -> four keys (rd_grid.c)
     0x3E854: ('ef8f00eb', 'chaotic_rd_att_none'),     # ... its frame picture
+    0x3EA24: ('948e00eb', 'chaotic_rd_att_wipe'),     # ... a cell wiped before its new words, a column at a time
     0x3E888: ('909000eb', 'chaotic_rd_att_none'),     # ... its dividers
     0x634A4: ('d444cde1', 'chaotic_frame_hook'),      # the frame round a menu's key: T-COLOR
     0x3A110: ('13a7ffeb', 'chaotic_key_text'),        # the pop-ups' key labels: the lit one's on T-COLOR's lamp
@@ -198,10 +205,21 @@ WORDS = {
     0xC6D08: ('14d84d60', 'chaotic_rd_mode_keys'),     # MODE touch table
     0x40F98: ('18284660', 'chaotic_rd_status_sprite'),  # status painter's sprite routine (blx r6)
     0x40F80: ('010a1830', 'chaotic_rd_status_clear'),   # its bar clear; this word is SQ9PD's clock code, dead since our clock hook
+    0x25800: ('a0c86960', 'chaotic_speed_cap'),        # SPEED with FAST3 and FAST4, eight numbers (speed.c): the words above the scope
+    0x3A17C: ('88c86960', 'chaotic_speed_name'),       # ... the pick's names
+    0x3A178: ('28db4d60', 'chaotic_speed_keys'),       # ... its keys, painter and
+    0xC6D30: ('28db4d60', 'chaotic_speed_keys'),       # ... touch
     0xC7100: ('04cd4d60', 'chaotic_rd_menu_touch'),     # SETUP list's touch table: BACK halved, DEFAULT beside it
 }
 # image offset: (stock bytes, new bytes): plain data or immediates
 BYTES = {
+    0x253BC: ('060055e3', '080055e3'),              # SPEED's eight numbers (speed.c): the words above the scope
+    0x3C9A8: ('060054e3', '080054e3'),              # ... the change of speed
+    0x3A010: ('040058e3', '070058e3'), 0x3A11C: ('060054e3', '080054e3'),       # ... the pick: the lit key, how many
+    0xC9208: ('0620a0e3', '0820a0e3'),              # ... the check of every state frame (NAK 15 03, then FIRMWARE UPDATE)
+    0xC8F68: ('050050e3', '070050e3'), 0xC9054: ('050052e3', '070052e3'),       # ... and of the pick's: its number, the knob's
+    0xC6CE8: ('0830a0e3', '0a30a0e3'),              # ... how many places a tap is looked for
+    0x23EDAA: ('0000', '0302'),                     # ... the 3D scope: turns a line, FAST2 has 5 (table 0x23EDA4; two of the blanks behind it)
     0x25230: ('b3f400eb', '0000a0e1'),              # the row above the scope: Yaesu's clear of a tag at x 0-54 he never draws; our icons start there (bands.c)
     0x42F48: ('327e00eb', '0000a0e1'),              # power-up: Yaesu's logo is not drawn (mov r0, r0)
     0x42F68: ('0e7600eb', '0000a0e1'),              # ... nor its fade-in started: chaotic_boot_call starts it, with something to show

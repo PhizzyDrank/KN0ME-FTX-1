@@ -28,6 +28,7 @@ copy_wait:                              @ changes the flags only
 chaotic_loop_hook:                      @ image 0x4372C: "ldrb r0,[r6,#21]; cmp r0,#0"
     push    {r0-r3, r12, lr}
     bl      copy_wait
+    bl      chaotic_af_turn             @ the audio picture, what has come of it (af_live.c)
     ldr     r0, =chaotic_info_on        @ SETUP's VERSION page is up: its last two rows (info.c)
     ldrb    r0, [r0]
     cmp     r0, #0

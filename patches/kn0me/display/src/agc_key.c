@@ -64,7 +64,8 @@ T5 int chaotic_agc_key(u16 *fb, const u16 *c, const u8 *state)
     int v = value_of(state), x = c[0], y = c[1], set = state[0xEC] & 7, row = row_of(y), was = drawn[row];
     drawn[row] = (u8)v;
     if (!v && !was) return 0;
-    for (int r = 0; r < 69; r++) for (int i = 1; i < 105; i++) fb[(y + r) * SCREEN_W + x + i] = FACE(r);      /* not the row's rounded end */
+    if (OPEN) lt_open(fb, y, x + 1, 104, 69);
+    else for (int r = 0; r < 69; r++) for (int i = 1; i < 105; i++) fb[(y + r) * SCREEN_W + x + i] = FACE(r);      /* not the row's rounded end */
     if (!v) return 0;
     if (set > 4) set = 4;
     stock_label(fb, y + 11, x + MIDDLE - 27, *(const void *const *)0x607C2A58u);
@@ -77,7 +78,8 @@ T5 int chaotic_agc_key(u16 *fb, const u16 *c, const u8 *state)
         int left = x + MIDDLE - 10 - 7 * wide[row];                         /* letter 15, gap 5, 14 a place */
         int at = left + 1 - FIRST[set], cut = left + 16;
         chaotic_value_sprite(fb, y + 38, at, WORDS[set]);                   /* the row's own letter: the whole word, all but its first taken away */
-        for (int r = 38; r < 62; r++) for (int i = cut; i < at + 64; i++) fb[(y + r) * SCREEN_W + i] = FACE(r);
+        if (OPEN) lt_open(fb, y + 38, cut, at + 64 - cut, 24);
+        else for (int r = 38; r < 62; r++) for (int i = cut; i < at + 64; i++) fb[(y + r) * SCREEN_W + i] = FACE(r);
         figure(fb, y + 39, left + 20 + 14 * n, db);
     }
     int lit = !set ? 0 : (v - 1) * ROWS / FULL;

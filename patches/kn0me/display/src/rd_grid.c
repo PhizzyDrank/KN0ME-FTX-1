@@ -62,11 +62,21 @@ void chaotic_rd_att_bg(u16 *fb, int y, int x, const void *desc)
     if (!cells) return;
     int x0 = cells[0][0], x1 = cells[3][0] + cells[3][2];
     fill_rect(fb, 0, y, 0, 440, 69);
+    if (OPEN) {
+        lt_open(fb, y, 1, 436, 69);
+        for (int i = 1; i < 4; i++) lt_rule(fb, y + 7, cells[i][0], 55);
+        return;
+    }
     for (int i = 0; i < 69; i++) fill_rect(fb, STYLED ? lt_key(i, 68) | LIT_C : ATT_COLUMN[i], y + i, x0, x1 - x0, 1);
     for (int i = 1; i < 4; i++) fill_rect(fb, STYLED ? lt_s(ATT_LINE) | LIT_C : ATT_LINE, y, cells[i][0], 1, 69);
     chaotic_rd_att_edge(fb, y, x0, 1, 1); chaotic_rd_att_edge(fb, y, x1 - 1, -1, !(y == 146 && chaotic_dv_joined()));
 }
 
+void chaotic_rd_att_wipe(u16 *fb, int y, int x, const u16 *px, int w, int h)      /* 0x3EA24: a column of a cell, before its new words */
+{
+    if (OPEN) lt_open(fb, y, x, w, h);
+    else ((void (*)(u16 *, int, int, const u16 *, int, int))IMG(0x6247C))(fb, y, x, px, w, h);
+}
 void chaotic_rd_att_none(void) {}
 
 /* the cells as tools/redesign.py writes them at 0xDD05E (kept here to find the row by its y) */
@@ -90,14 +100,21 @@ void chaotic_rd_face(u16 *fb, int y, int x, int w, int h)
         int k = i * 256 / (h - 1), in = (i == 0 || i == h - 1) ? 2 : (i == 1 || i == h - 2) ? 1 : 0;
         u16 c = RGB(56 - (38 * k >> 8), 58 - (39 * k >> 8), 65 - (43 * k >> 8));
         if (i == 1) c = RGB(92, 96, 106);
-        if (STYLED) { fill_rect(fb, (i == 1 ? HD_LIT_L : lt_key(i, h)) | LIT_C, y + i, x + in, w - 2 * in, 1); continue; }
+        if (STYLED) { fill_rect(fb, (i == 1 ? HD_LIT(y + 1) : lt_key(i, h)) | LIT_C, y + i, x + in, w - 2 * in, 1); continue; }
         fill_rect(fb, c, y + i, x + in, w - 2 * in, 1);
     }
+}
+/* a header box: a key, or open on the page */
+void chaotic_rd_open(u16 *fb, int y, int x, int w, int h)
+{
+    if (!OPEN) { chaotic_rd_face(fb, y, x, w, h); return; }
+    lt_open(fb, y, x, w, h);
+    fill_rect(fb, HD_LIT(y + 1) | LIT_C, y + 1, x + 1, w - 2, 1);
 }
 void chaotic_rd_mode_box(u16 *fb, int y, int x, const void *desc)
 {
     int x0 = x == MODE_X1 ? TAG_X : x, w = TAG_W;                     /* dual: where Yaesu has them */
-    chaotic_rd_face(fb, y, x0, w, TAG_H);
+    chaotic_rd_open(fb, y, x0, w, TAG_H);
 }
 /* the outlined black keys of Yaesu's lists and pop-ups (memory list, APRS, MESSAGE ...): the same face, any height (fast.c) */
 void chaotic_key_face(u16 *fb, int y, int x, int w, int h)
@@ -118,7 +135,7 @@ void chaotic_rd_mode_clear(u16 *fb, int y, int x, int w, int h)
 int chaotic_rd_mode_text(u16 *fb, const u16 *g, int n, int size, int line, int fg, int bg, int x, int y, int al, int a6, int a7)
 {
     if (x == MODE_X1 + 0x2E || x == TAG_X + 0x26) x = TAG_X + TAG_W / 2;
-    bg = RGB(28, 32, 36);                                                     /* the tag's middle: the edges are mixed with it */
+    bg = !OPEN ? RGB(28, 32, 36) : STYLED ? (int)(lt_ground_at(y) | LIT_C) : 0;                                                     /* the tag's middle: the edges are mixed with it */
     return draw_text(fb, g, n, size, line, fg, bg, x, y, al, a6, a7);
 }
 

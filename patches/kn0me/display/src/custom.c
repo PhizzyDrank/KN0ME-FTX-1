@@ -115,18 +115,33 @@ void chaotic_pmg_take(const u8 *f);                    /* pmg.c */
 u8 chaotic_pmg_meters;                                 /* METER LOOK as the PMG page has it: bit 0, bit 2 (style.c) */
 static u8 af_look;                                     /* A-COLOR */
 extern u8 chaotic_vis; void chaotic_vis_forget(int x, int none);      /* visual.inc: VISUALIZER, 0 OFF (Yaesu's own), 1 BARS ... 5 FILTER */
+/* PMG's readings come in two frames, each sent once, and a turn of the display sees only the newest of the frames that came in it: one was lost now and then, and
+ * the page kept the old volts until they moved.  So they are put aside as each frame is checked (0xC93E0, the receive task) */
+static volatile u8 pmg_rd[2][5], pmg_new;              /* bit 0, 1: a part nobody took yet; bit 2: its STYLE */
+__attribute__((section(".light.text"), noinline)) int chaotic_frame_check(int r0, const u8 *d)
+{
+    int ok = ((int (*)(int, const u8 *))0x604C91C8u)(r0, d);
+    if (ok && d[0] != 4 && (d[-1] == 0x20 || d[-1] == 0x31)) pmg_new = 0;      /* the page is left */
+    if (!ok || RAW_FRAME(d[-1]) || d[0] != 4 || (d[0x9B] & 0xC0) != 0xC0 || d[0x9C] >> 1 != 0x10) return ok;
+    int k = d[0x9C] & 1;
+    for (int i = 0; i < 5; i++) pmg_rd[k][i] = d[0x9D + i];
+    __atomic_fetch_or(&pmg_new, k ? 6 : 1, __ATOMIC_SEQ_CST);
+    return ok;
+}
+static int pmg_took(int bits) { return __atomic_fetch_and(&pmg_new, (u8)~bits, __ATOMIC_SEQ_CST) & bits; }      /* the receive task can come between */
 static void take(const u8 *f)                          /* a frame, command first: METER_BLOCK() and T-COLOR */
 {
     if (RAW_FRAME(f[0])) return;
-    int pmg = f[1] == 4, part = f[0x9D];
+    int pmg = f[1] == 4, part = f[0x9D], got = 0;
     if (pmg) {
         if ((f[0x9C] & 0xC0) != 0xC0) return;
-        if (part >> 1 != 0x10) { chaotic_pmg_take(f); return; }
+        if (part >> 1 != 0x10) chaotic_pmg_take(f);
+        got = pmg_took(3);
         static const u8 TO[2][5] = {{6, 1, 5, 8, 4}, {3, 9, 13, 14, 10}};     /* PO, SWR, ALC, COMP, ID; VDD, TEMP, AMMETER, T-COLOR, AMMETER's gauge */
-        for (int i = 0; i < 5; i++) chaotic_mb[TO[part & 1][i]] = f[0x9E + i] & (part & 1 && i == 4 ? 0x40 : 0xFF);
-        if (part & 1) { chaotic_mb[0] = 0xC5; chaotic_pmg_meters = f[0xA2] >> 5 & 5; }
+        for (int k = 0; k < 2; k++) if (got >> k & 1) for (int i = 0; i < 5; i++) chaotic_mb[TO[k][i]] = pmg_rd[k][i] & (k && i == 4 ? 0x40 : 0xFF);
+        if (got & 2) { chaotic_mb[0] = 0xC5; chaotic_pmg_meters = pmg_rd[1][4] >> 5 & 5; }
     } else if (f[0x7C] == 0xC5) for (int i = 0; i < 15; i++) chaotic_mb[i] = f[0x7C + i];
-    if (pmg ? part & 1 : f[0x7C] == 0xC5) {
+    if (pmg ? got & 2 : f[0x7C] == 0xC5) {
         if (!pmg) af_look = f[0x87] & 0x1F;            /* bits 6, 7: VISUALIZER's (visual.inc); bit 5: SCOPE GRID's (scope_grid.c) */
         u32 c = LIGHT ? AMBER : text_colors[chaotic_mb[14] >> 4], t = chaotic_mb[14] >> 4 > 14 ? 0 : chaotic_mb[14] >> 4;
         if (t != lt_t) { lt_t = (u8)t; if (STYLED) { lt_forget(); chaotic_tints++; } }
@@ -145,7 +160,7 @@ u8 chaotic_under;                                       /* the last screen that 
 void chaotic_style_take(const u8 *nf)
 {
     if (RAW_FRAME(nf[0])) return;
-    if (nf[1] == 4) { if ((nf[0x9C] & 0xC0) == 0xC0 && nf[0x9D] == 0x21) LT->want(nf[0xA2] >> 1 & 15); }      /* PMG's own part (make_main_pmg.py) */
+    if (nf[1] == 4) { if (pmg_took(4)) LT->want(pmg_rd[1][4] >> 1 & 15); }      /* PMG's own part (make_main_pmg.py) */
     else if (nf[0x7C] == 0xC5) LT->want((nf[0x86] >> 2 & 3) | (nf[0x88] >> 5 & 3) << 2);
 }
 FAR void chaotic_custom_tick(void)                     /* the clock hook, every frame, and the meter routine */

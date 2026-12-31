@@ -21,7 +21,7 @@ MARK, SAVE_ALL, ALL_FROM, ALL_TO, MARK_AT, PIECE = 0xFFEA4CAE, 0xFFEA4774, 273, 
 # where, which bits, the last choice in those bits, the factory's: docs name each (make_main_custom.py ITEMS, make_main_boxes.py, make_main_dv.py)
 RANGES = [(0x5006, 255, 2, 1), (0x5007, 255, 17, 0), (0x5008, 255, 31, 0), (0x4A9E, 255, 14, 0), (0x4AE2, 0x1F, 17, 0), (0x4B5D, 255, 14, 0), (0x4B5F, 255, 14, 2), (0x4B4A, 255, 20, 20),
           (0x5098, 255, 11, 0), (0x4B22, 0x0C, 0, 0), (0x4B22, 0xF0, 0x70, 0), (0x4AA5, 255, 8, 0), (0x4E94, 255, 5, 0), (0x4E93, 255, 1, 0), (0x4E9E, 255, 1, 0), (0x4E9F, 255, 44, 0), (0x4AA1, 255, 3, 0),
-          (0x4AA2, 255, 5, 0), (0x4E95, 0x0F, 3, 0), (0x4E95, 0x70, 0x20, 0), (0x509D, 255, 6, 6),
+          (0x4AA2, 255, 5, 0), (0x4E95, 0x0F, 3, 0), (0x4E95, 0x70, 0x20, 0), (0x509D, 255, 6, 6), (0x5038, 255, 7, 2),
           # each look's own (looks.pack; make_main_look.py, which looks after 0x5099, the look, itself)
           *[(0x509E + 6 * n + k, *x) for n in range(10) for k, *x in ((0, 0x60, 0, 0), (1, 0x1F, 17, 0), (2, 0x1F, 17, 0), (2, 0x60, 0x40, 0), (3, 0x0F, 14, 0), (3, 0xF0, 0x80, 0), (4, 0x0F, 14, 0), (4, 0xF0, 0xE0, 0), (5, 255, 11, 0))]]      # VISUALIZER: 29e's FILTER was 7
 

@@ -40,7 +40,6 @@ static int hz(u16 *g, int n, int v)              /* 500 Hz, 2.4 kHz, 16 kHz */
 extern u16 chaotic_amber;         /* T-COLOR (custom.c) */
 #define AMB     (chaotic_amber == 0xFC00 ? 0xFCA5 : chaotic_amber)    /* the soft keys' amber */
 #define RGB(r, g, b) ((u16)(((r) >> 3) << 11 | ((g) >> 2) << 5 | (b) >> 3))
-#define HD_LIT  (STYLED ? HD_LIT_L : RGB(92, 96, 106))   /* the face's top highlight row */
 static struct { short px, py; u16 was; u8 on, shw, lost; u16 *fb; int w, sh; } hd;   /* lost: cut by a clear of Yaesu's */
 
 static const cov_glyph_t *cg(char c)
@@ -87,13 +86,15 @@ int chaotic_cov_text(u16 *fb, int x, int y, const char *s, u16 c)
 }
 static int ctext(char *b, int n, const u16 *g, int k) { for (int i = 0; i < k; i++) b[n++] = (char)g[i]; b[n] = 0; return n; }
 
+void chaotic_rd_open(u16 *fb, int y, int x, int w, int h);      /* rd_grid.c */
 /* one key's face, as the mode tag's (rd_grid.c): rounded on the left, a dark seam on the right where it joins */
 void chaotic_key_seam(u16 *fb, int x0, int y, int w)
 {
+    if (OPEN) { chaotic_rd_open(fb, y, x0, w, HD_H); lt_rule(fb, y + 3, x0 + w - 1, HD_H - 6); return; }
     for (int i = 0; i < HD_H; i++) {
         int k = i * 256 / (HD_H - 1), in = (i == 0 || i == HD_H - 1) ? 2 : (i == 1 || i == HD_H - 2) ? 1 : 0;
         u16 c = RGB(56 - (38 * k >> 8), 58 - (39 * k >> 8), 65 - (43 * k >> 8));
-        if (i == 1) c = HD_LIT;
+        if (i == 1) c = (u16)HD_LIT(y + 1);
         else if (STYLED) c = (u16)lt_key(i, HD_H);
         for (int j = 0; j < in; j++) fb[(y + i) * SCREEN_W + x0 + j] = 0;      /* a wider one may have stood there */
         fill_rect(fb, c | (STYLED ? LIT_C : 0), y + i, x0 + in, w - 1 - in, 1);
@@ -174,7 +175,7 @@ static void stale(u16 *fb)
     for (int i = 0; i < 2; i++) {
         int x = KEY[i][0], e = x + KEY[i][1], s = chaotic_strip_left(e - 40);
         if (s > e) s = e;
-        if (s ? s - 6 > x && top[s - 6] == HD_LIT : top[e - 40] == HD_LIT) fill_rect(fb, 0, HD_Y, x, (s ? s : e) - x, HD_H);
+        if (s ? s - 6 > x && top[s - 6] == HD_LIT(HD_Y + 1) : top[e - 40] == HD_LIT(HD_Y + 1)) fill_rect(fb, 0, HD_Y, x, (s ? s : e) - x, HD_H);
     }
 }
 
@@ -185,7 +186,7 @@ void chaotic_rd_filter_text(u16 *fb, int row)
             : ((u32)w << 16 ^ (u32)(sh & 0xFFFF)) | 0x80000000u;
     if (!w || !SINGLE()) stale(fb);                          /* and off the single layout: MAIN/SUB held left it in dual */
     int hgone = hd.on && (fb[hd.py * SCREEN_W + hd.px] != hd.was    /* something cleared the header under the key: */
-                          || fb[(HD_Y + 1) * SCREEN_W + HD_X1 - 40] != HD_LIT);   /* its text, or its top (FUNC's) */
+                          || fb[(HD_Y + 1) * SCREEN_W + HD_X1 - 40] != HD_LIT(HD_Y + 1));   /* its text, or its top (FUNC's) */
     if (!hgone && !hd.lost && key == ft.key && row == ft.y) { if (SINGLE()) chaotic_strip1(fb, FRAME(0xC7) | chaotic_lv(&FRAME(0), 0)); return; }
     if (key) header(fb, w, sh);
     else if (hd.on) { if (SINGLE()) unheader(fb); else hd.on = hd.shw = 0; }   /* off the single layout the stock clears */
@@ -204,14 +205,14 @@ void chaotic_rd_width_tick(void)
     u16 *fb = fb_from_handle(METER_FB_HANDLE);
     if (!fb) return;
     chaotic_strip_tick(fb, FRAME(0));
-    if (!SINGLE() || fb[(HD_Y + 1) * SCREEN_W + HD_X1 + 10] != HD_LIT) return;
+    if (!SINGLE() || fb[(HD_Y + 1) * SCREEN_W + HD_X1 + 10] != HD_LIT(HD_Y + 1)) return;
     if (hd.on || hd.lost) {
         extern u8 chaotic_tints; static u8 tints;
         int tint = STYLED && tints != chaotic_tints;      /* TINT's seam between the two keys */
         tints = chaotic_tints;
         WIDTH(w, sh)
         if (!w) { unheader(fb); hd.lost = 0; }
-        else if (hd.lost || tint || w != hd.w || sh != hd.sh || fb[(HD_Y + 1) * SCREEN_W + HD_X1 - 40] != HD_LIT || fb[hd.py * SCREEN_W + hd.px] != hd.was)
+        else if (hd.lost || tint || w != hd.w || sh != hd.sh || fb[(HD_Y + 1) * SCREEN_W + HD_X1 - 40] != HD_LIT(HD_Y + 1) || fb[hd.py * SCREEN_W + hd.px] != hd.was)
             header(fb, w, sh);
     }
     chaotic_strip1(fb, FRAME(0xC7) | chaotic_lv(&FRAME(0), 0));

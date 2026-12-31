@@ -42,16 +42,16 @@ All in FUNC → CUSTOM → LOOK, but for VISUALIZER and the dimmers (CUSTOM).
 
 | Setting | Choices |
 |---|---|
-| LOOK | one tap changes the whole screen, meters and dial ring too. Six dark, four light: MIDNIGHT, PHOSPHOR, ABYSS, HORNET, DARKROOM, NIXIE, CERAMIC, TUNDRA, TELETYPE, BLISS. Each keeps its own changes |
-| CUSTOMIZE | 12 backgrounds, 10 accents that set all the colours at once, and FREQ, TEXT, SCOPE, AUDIO, GRID, METERS, the dial ring and the C4FM meter one by one. DEFAULT resets this look only |
+| LOOK | one tap changes the whole screen, meters and dial ring too. Six dark, four light: CLASSIC, PHOSPHOR, ABYSS, HORNET, DARKROOM, NIXIE, CERAMIC, TUNDRA, TELETYPE, BLISS. Each has its own background, colours, grid and meters, and keeps its own changes |
+| CUSTOMIZE | 12 backgrounds, 10 accents that set all the colours at once, and FREQ, TEXT, SCOPE, AUDIO, GRID, METERS and the dial ring one by one. DEFAULT resets this look only |
 | FREQ | 10 plain colours and 20 gradients |
 | TEXT | 15 colours for values, and for the lit key and frame in menus |
 | SCOPE | 18, all named: Yaesu's 12 plus NEON, DARK, TOXIC, PLASMA, CRIMSON, OCEAN |
 | AUDIO | 18 for the audio spectrum, oscilloscope and filter window: Yaesu's original, 16 of ours, and white |
-| VISUALIZER | the audio in the filter's place: OFF, BARS, LINE, MIRROR, WAVE or FILTER; OFF is Yaesu's own spectrum. In FM (and C4FM with DV METER off) it is the wide key right of AGC; hold it for the next |
+| VISUALIZER | the audio in the filter's place: OFF, BARS, LINE, MIRROR, WAVE or FILTER; OFF is Yaesu's own spectrum. In FM (and C4FM with DV METER off) it is the wide key right of AGC; hold it for the next. The picture follows the sound about a tenth of a second sooner than Yaesu's † |
 | DIAL RING † | 14 colours (Yaesu has 3), chosen separately for VFO and memory, plus the dimmer |
 
-**After an update from a build before 2026-12-29g** the radio starts in MIDNIGHT with bar meters; the colours you had are replaced. The light looks have colours of their own under the same settings.
+**After an update from a build before 2026-12-29g** the radio starts in CLASSIC with the needle; the colours you had are replaced. After a later one, a look you already used keeps its old settings until CUSTOMIZE → DEFAULT. The light looks have colours of their own under the same settings.
 
 **BACKLIGHT** goes one step below 0; that step is not saved.
 
@@ -59,6 +59,7 @@ All in FUNC → CUSTOM → LOOK, but for VISUALIZER and the dimmers (CUSTOM).
 
 - **Band strip and tag** (single layout): shows what each part of the band is for, and names where you are. On transmit it warns in red (out of band, no phone, too wide …). It never blocks anything. It follows US rules for an Amateur Extra. Outside the ham bands it names the shortwave broadcast bands, HF and VHF air, marine, military, railroad, beacons, land mobile, federal and TV.
 - **SPOTS** under the strip, six choices: OFF, ON (named spots such as FT8, beacons, WWV and the ARRL plan on 6 m, 2 m and 70 cm), LICENSE (US class segments), FREQ (round frequencies), PEAKS (the three strongest carriers), YAESU (Yaesu's scale). Saved, OFF from the factory.
+- **SPEED has FAST 3 and FAST 4** †: 90 and 120 rows of the waterfall a second. Every spectrum the radio sends gets a row of its own, nothing is stretched. Before you go back to other firmware, set SPEED to FAST 2 or slower.
 - **Nine grids** behind the flat scope: YAESU, QUIET, HORIZON, OPEN, RULER, LADDER, BLUEPRNT, AMBER, WATER.
 - **SCOPE LINE**: a picture in place of the CENTER / speed / SPAN words.
   - BAND MAP: the whole band, with your span and dial position.
@@ -80,7 +81,7 @@ All in FUNC → CUSTOM → LOOK, but for VISUALIZER and the dimmers (CUSTOM).
 - **How a C4FM call came** †: DIRECT, RPT with the repeater's call sign, or NET (WIRES-X), above the scope.
 - **DIGITAL VOICE DECODER** †: receives DMR, NXDN (4800 and 9600) and P25 beside Fusion. Receive only; encrypted calls stay silent. Choices are C4FM ONLY (factory), AUTO, or one mode, in SETUP → RADIO SETTING → DIGITAL.
 - **Trunked systems' control channels** †: with DMR (or AUTO) the line above the scope names the system (T3, CON+, CAP+, CAPMAX, HYTERA, XPT), its NET and SITE, and SLOT, TG and ID of a call just assigned; with P25 picked by hand, group and caller. Read only: no sound, no following of calls.
-- **Signal panel** † for digital calls, Fusion included: symbol levels and an estimated error rate, as two more keys beside AGC (in dual in the box beside the meter), with the caller's ID where there is room. Three pictures, columns, a curve or running tracks: hold the panel for the next. Switched by DV METER.
+- **Signal panel** † for digital calls, Fusion included: symbol levels and an estimated error rate, as two more keys beside AGC (in dual in the box beside the meter), with the caller's ID where there is room. Three pictures, columns, a curve or running tracks: hold the panel for the next. DV METER (FM/C4FM tab) picks the picture or switches it off.
 - **No MODE CHECK message** when you touch or hold the filter box or the signal panel in FM or C4FM.
 
 ## Bands and modes

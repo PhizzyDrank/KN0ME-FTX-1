@@ -619,10 +619,11 @@ static void ink(u16 *fb, int y, int x, const ysprite_t *s, u32 c)
 static void over(u16 *fb, int y, int x, const ysprite_t *s, u32 c);
 static void key_tag(u16 *fb, int y, int x, const ysprite_t *s, u32 c)
 {
-    void chaotic_rd_face(u16 *fb, int y, int x, int w, int h);
+    void chaotic_rd_open(u16 *fb, int y, int x, int w, int h);
     if (y == 33) y = 32;                                    /* Yaesu's row is 1 px under the mode box's */
     fill_rect(fb, 0, y, x, s->w == 46 ? 55 : s->w, s->h);    /* RX, TX (split) stand where VFO, 55 px wide, was */
-    chaotic_rd_face(fb, y, x, s->w - 1, s->h);
+    chaotic_rd_open(fb, y, x, s->w - 1, s->h);
+    if (OPEN && (s == (const ysprite_t *)IMG(0x19E1F0) || s == (const ysprite_t *)IMG(0x1F0E5C) || s == (const ysprite_t *)IMG(0x1A9794) || s == (const ysprite_t *)IMG(0x1F15C0))) lt_rule(fb, y + 3, x + s->w - 1, s->h - 6);      /* MAIN, SUB: VFO or the memory tag follows */
     over(fb, y, x, s, lt_i(c));
 }
 static void over(u16 *fb, int y, int x, const ysprite_t *s, u32 c)      /* a white picture's shapes in c, onto what is there */

@@ -208,7 +208,9 @@ int chaotic_any_tx(void);                                     /* icom_meters.c *
 static u32 key; static int shown;
 void chaotic_rd_restyle(u16 *fb)                              /* another style: the bar and all on it */
 {
-    fill_rect(fb, BAR_BG, 0, 0, SCREEN_W, 30);
+    const u8 *f = (const u8 *)0x60935BB4u;                       /* the last frame.  Yaesu's painter (0x40C94), all of it: a bare fill took the battery and his other icons */
+    if (f[0] == 0x20 || f[0] == 0x31 || f[0] == 0x37) ((void (*)(const u8 *, const u8 *, int))0x60440C95u)(f, f, 1);
+    else fill_rect(fb, BAR_BG, 0, 0, SCREEN_W, 30);
     dirty = 1; shown = 0;
     if (LOCKED) { padlock(fb); return; }
     padlocked = 0;

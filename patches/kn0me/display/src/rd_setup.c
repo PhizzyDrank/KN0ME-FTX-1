@@ -11,8 +11,11 @@
  * MAIN still sends five rows a page.  Yaesu's painter (0x2F000-0x31320) still runs, with its own places: each of its calls comes
  * here (tools/redesign.py, CALLS), which knows the row by Yaesu's y (row_of) and draws it at ours (rt).  Taps: row_touch and
  * arrow_touch below, in place of Yaesu's finders for this page.  Pages of another kind (frame byte 0x13B from 2) keep
- * Yaesu's ground and touch.  The amber follows T-COLOR. */
+ * Yaesu's ground and touch.  The amber follows T-COLOR.
+ * In the light styles a lighter face is nothing to see: there what the knob is on is filled in the
+ * lit key's colour, its words white, as FUNC's rows; the open category, the knob elsewhere, a tint of it and the bar. */
 #include "stock.h"
+#include "light.h"
 
 
 #define RGB(r, g, b) ((u16)(((r) >> 3) << 11 | ((g) >> 2) << 5 | (b) >> 3))
@@ -65,7 +68,8 @@ static u16 *pixels(u32 fb) { return fb < 0x1000 ? fb_from_handle(fb) : (u16 *)fb
 /* text on what is painted there, whose colour its edges are mixed with: draw_text never reads the screen (0x238F0) */
 static __attribute__((noinline)) int put(u16 *fb, const u16 *g, int n, int size, int line, u32 c, int x, int y, int al)
 {
-    return draw_text(fb, g, n, size, line, c, pixels((u32)fb)[(y + size / 2) * SCREEN_W + (al & 4 ? x - 1 : x)], x, y, al, 0, 1);
+    u32 under = pixels((u32)fb)[(y + size / 2) * SCREEN_W + (al & 4 ? x - 1 : x)];
+    return draw_text(fb, g, n, size, line, c, STYLED ? under | LIT_C : under, x, y, al, 0, 1);      /* the screen's own pixel: a style's colour already */
 }
 
 static void crumb(u32 fb)
@@ -87,10 +91,14 @@ static void key(u16 *fb, int y, int x, int w, int h)
     fill_rect(fb, EDGE, y + h - 1, x, w, 1);
 }
 
-/* a piece of the panel, chosen: lighter, the amber bar on its left */
-static void chosen(u16 *fb, int y, int x, int w, int h)
+#define FILL (lt_litkey(24, 48) | LIT_C)
+static u32 lit_ink(u32 c) { return LIGHT ? 0xFFFF | LIT_C : c; }          /* a letter's where the knob is */
+
+/* a piece of the panel, chosen: lighter, the amber bar on its left; a light style's, under the knob: filled */
+static void chosen(u16 *fb, int y, int x, int w, int h, int knob)
 {
-    fill_rect(fb, FLAT_LIT, y, x, w, h);
+    if (LIGHT && knob) { fill_rect(fb, FILL, y, x, w, h); return; }
+    fill_rect(fb, LIGHT ? LT->mixc(lt_pane(), lt_litkey(24, 48), 7) | LIT_C : FLAT_LIT, y, x, w, h);
     fill_rect(fb, chaotic_amber, y, x, BAR_W, h);
 }
 
@@ -128,13 +136,13 @@ static const u8 CHEVRON[22][14] = {                              /* sixteenths o
     {0,0,0,0,9,16,15,16,9,0,0,0,0,0}, {0,0,0,9,16,15,16,9,0,0,0,0,0,0},
     {0,0,8,16,15,16,10,0,0,0,0,0,0,0}, {0,4,16,16,16,10,0,0,0,0,0,0,0,0},
     {0,1,8,16,12,0,0,0,0,0,0,0,0,0}, {0,0,0,6,1,0,0,0,0,0,0,0,0,0}};
-static void chevron(u16 *fb, int cy)
+static void chevron(u16 *fb, int x, int cy, u32 a, int left)
 {
-    u32 a = chaotic_amber;
+    a = lt_i(a) & 0xFFFF;                          /* written straight to the screen: a light style's own */
     for (int r = 0; r < 22; r++) {
-        u16 *p = fb + (cy - 11 + r) * SCREEN_W + VAL_R - 14;
+        u16 *p = fb + (cy - 11 + r) * SCREEN_W + x;
         for (int c = 0; c < 14; c++) {
-            u32 k = CHEVRON[r][c], b = p[c];
+            u32 k = CHEVRON[r][left ? 13 - c : c], b = p[c];
             if (!k) continue;
             u32 rb = ((a & 0xF81F) * k + (b & 0xF81F) * (16 - k)) >> 4 & 0xF81F, g = ((a & 0x07E0) * k + (b & 0x07E0) * (16 - k)) >> 4 & 0x07E0;
             p[c] = (u16)(rb | g);
@@ -146,17 +154,18 @@ static void chevron(u16 *fb, int cy)
 static void row_text(u16 *fb, int k)
 {
     int y = rt(k), cy = (y + rt(k + 1)) / 2;
+    u32 nc = row[k].sel ? lit_ink(WHITE) : WHITE, vc = row[k].sel ? lit_ink(chaotic_amber) : chaotic_amber;
     if (row[k].two) {
-        if (row[k].nn) put(fb, row[k].name, row[k].nn, SIZE, SIZE, WHITE, NAME_X, MID(cy - 15), 1);
-        if (row[k].nv) put(fb, row[k].val, row[k].nv, SIZE, SIZE, chaotic_amber, VAL_R, MID(cy + 16), 4);
+        if (row[k].nn) put(fb, row[k].name, row[k].nn, SIZE, SIZE, nc, NAME_X, MID(cy - 15), 1);
+        if (row[k].nv) put(fb, row[k].val, row[k].nv, SIZE, SIZE, vc, VAL_R, MID(cy + 16), 4);
         return;
     }
-    if (row[k].nn) put(fb, row[k].name, row[k].nn, SIZE, SIZE, WHITE, NAME_X, MID(cy), 1);
-    if (row[k].open) { chevron(fb, cy); return; }
+    if (row[k].nn) put(fb, row[k].name, row[k].nn, SIZE, SIZE, nc, NAME_X, MID(cy), 1);
+    if (row[k].open) { chevron(fb, VAL_R - 14, cy, vc, 0); return; }
     if (!row[k].nv) return;
     u16 bg = fb[cy * SCREEN_W + LIST_X + 10];
     int ne = row[k].sel ? 0 : ink_end(fb, cy - 16, cy + 18, NAME_X, VAL_R, bg);          /* chosen: measured before */
-    put(fb, row[k].val, row[k].nv, SIZE, SIZE, chaotic_amber, VAL_R, MID(cy), 4);
+    put(fb, row[k].val, row[k].nv, SIZE, SIZE, vc, VAL_R, MID(cy), 4);
     if (row[k].sel) return;
     if (ink_start(fb, cy - 16, cy + 18, ne + 1, VAL_R + 8, bg) - ne < 18) {                 /* they touch: two lines */
         row[k].two = 1;
@@ -180,7 +189,7 @@ void chaotic_rd_m_sel(u16 *fb, int y, int x, int w, int h, int t, u32 c)
     int k = row_of(y);
     if (k < 0) return;
     row[k].sel = 1;
-    chosen(fb, rt(k), LIST_X, LIST_R - LIST_X, rt(k + 1) - rt(k));
+    chosen(fb, rt(k), LIST_X, LIST_R - LIST_X, rt(k + 1) - rt(k), 1);
     row_text(fb, k);
 }
 
@@ -190,8 +199,8 @@ void chaotic_rd_m_edit(u16 *fb, u32 c, int y, int x, int w, int h)
     int k = row_of(y - 18);
     if (k < 0) { fill_rect(fb, c, y, x, w, h); return; }
     row[k].sel = 2;
-    chosen(fb, rt(k), LIST_X, LIST_R - LIST_X, rt(k + 1) - rt(k));
-    if (row[k].nn) put(fb, row[k].name, row[k].nn, 21, 21, GREY, (LIST_X + LIST_R) / 2, rt(k) + 9, 0);
+    chosen(fb, rt(k), LIST_X, LIST_R - LIST_X, rt(k + 1) - rt(k), 1);
+    if (row[k].nn) put(fb, row[k].name, row[k].nn, 21, 21, lit_ink(GREY), (LIST_X + LIST_R) / 2, rt(k) + 9, 0);
 }
 
 #define sprite ((void (*)(u16 *, int, int, const void *))IMG(0x62818))
@@ -199,6 +208,7 @@ void chaotic_rd_m_edit(u16 *fb, u32 c, int y, int x, int w, int h)
 void chaotic_rd_m_arrow(u16 *fb, int y, int x, const void *pic)
 {
     int k = row_of(y - 28);
+    if (k >= 0 && LIGHT) { chevron(fb, x < 400 ? NAME_X + 5 : VAL_R - 19, rt(k) + 54, 0xFFFF | LIT_C, x < 400); return; }      /* his are dark there */
     if (k >= 0) sprite(fb, rt(k) + 36, x < 400 ? NAME_X : VAL_R - 24, pic);
 }
 
@@ -242,10 +252,10 @@ static u8 framed[7];                    /* the frame came since the key's last f
 static int on_back(void) { int k = *(volatile const u8 *)(0x606E3CD4u + 0x13E) & 15; return k == 1 || k == 4; }
 static int cat_of(int y) { int k = (y - TOP) / CAT_DY; return y >= TOP && k < 7 && TOP + k * CAT_DY == y ? k : -1; }
 
-static void cat_chosen(u16 *fb, int k)
+static void cat_chosen(u16 *fb, int k, int knob)
 {
     if (k) fill_rect(fb, FLAT, TOP + k * CAT_DY - 1, 16, CAT_W - 28, 1);            /* no rule over it */
-    chosen(fb, TOP + k * CAT_DY, 0, CAT_W, CAT_DY);
+    chosen(fb, TOP + k * CAT_DY, 0, CAT_W, CAT_DY, knob);
 }
 static void cat_name(u16 *fb, int k, u32 c)
 {
@@ -256,7 +266,7 @@ void chaotic_rd_m_cat(u16 *fb, u32 c, int y, int x, int w, int h)
 {
     int k = cat_of(y);
     if (k < 0) { fill_rect(fb, c, y, x, w, h); return; }
-    if (c == LIT_KEY) { if (!on_back()) cat_chosen(fb, k); lit_y = y; return; }
+    if (c == LIT_KEY) { if (!on_back()) cat_chosen(fb, k, 0); lit_y = y; return; }
     framed[k] = 0; cat_text[k].n = 0;
     fill_rect(fb, FLAT, y, 0, CAT_W, CAT_DY);
     if (lit_y == y) lit_y = -1;
@@ -267,9 +277,9 @@ void chaotic_rd_m_frame(u16 *fb, int y, int x, const void *pic)
 {
     int k = cat_of(y);
     if (k < 0) { sprite(fb, y, x, pic); return; }
-    cat_chosen(fb, k);
+    cat_chosen(fb, k, 1);
     framed[k] = 1;
-    if (cat_text[k].n) cat_name(fb, k, chaotic_amber);        /* its name came first (the knob moved); else it comes next */
+    if (cat_text[k].n) cat_name(fb, k, lit_ink(chaotic_amber));        /* its name came first (the knob moved); else it comes next */
 }
 
 /* ---- taps ----
@@ -323,8 +333,8 @@ void chaotic_rd_m_key(u16 *fb, u32 c, int y, int x, int w, int h)
 void chaotic_rd_m_backsel(u16 *fb, int y, int x, int w, int h, int t, u32 c)
 {
     int r = w > 700 ? SCREEN_W : BACK_R;
-    chosen(fb, STRIP_Y, 0, r, 480 - STRIP_Y);
-    put(fb, BACK, 4, SIZE, SIZE, chaotic_amber, r / 2, MID(STRIP_CY), 0);
+    chosen(fb, STRIP_Y, 0, r, 480 - STRIP_Y, 1);
+    put(fb, BACK, 4, SIZE, SIZE, lit_ink(chaotic_amber), r / 2, MID(STRIP_CY), 0);
 }
 
 /* 0x30CB0, 0x30CFC: the scroll keys' arrows (Yaesu's at 733, 55 / 438) */
@@ -365,7 +375,7 @@ int chaotic_rd_m_open(u16 *fb, const u16 *g, int n, int size, int line, u32 fg, 
     int k = row_of(y);
     if (k < 0) return 0;
     row[k].open = 1;
-    chevron(fb, (rt(k) + rt(k + 1)) / 2);
+    chevron(fb, VAL_R - 14, (rt(k) + rt(k + 1)) / 2, row[k].sel ? lit_ink(chaotic_amber) : chaotic_amber, 0);
     return 0;
 }
 
@@ -402,7 +412,7 @@ int chaotic_rd_menu_text(u16 *fb, const u16 *g, int n, int size, int line, u32 f
     }
     k = row_of(y - 31);
     if (k >= 0 && x == 489 && y == row_y(k) + 31 && align == 0)                         /* the value being changed */
-        return draw_text(fb, g, n, size, line, chaotic_amber, bg, (LIST_X + LIST_R) / 2, rt(k) + 40, 0, a6, a7);
+        return draw_text(fb, g, n, size, line, lit_ink(chaotic_amber), LIGHT ? FILL : bg, (LIST_X + LIST_R) / 2, rt(k) + 40, 0, a6, a7);
     if (x == VER_X && y >= VER_Y0 && (y - VER_Y0) % CAT_DY == 0) {                        /* VERSION: "MAIN    : V01-13" */
         int cy = y - VER_Y0 + TOP + CAT_DY / 2, a = 0, b, e = n;
         while (a < n && g[a] != ':') a++;
@@ -425,7 +435,7 @@ int chaotic_rd_menu_text(u16 *fb, const u16 *g, int n, int size, int line, u32 f
     for (int i = 0; i < n && m < 16; i++) cat_text[k].g[m++] = g[i];
     while (m && cat_text[k].g[m - 1] == ' ') m--;
     cat_text[k].n = (u8)m;
-    if (m) cat_name(fb, k, on ? chaotic_amber : WHITE);
+    if (m) cat_name(fb, k, framed[k] ? lit_ink(chaotic_amber) : on ? chaotic_amber : WHITE);
     if (m && !on && k < 6) fill_rect(pixels((u32)fb), RULE, TOP + (k + 1) * CAT_DY - 1, 16, CAT_W - 28, 1);
     if (lit) {
         for (int i = 0; i < m; i++) cat[i] = cat_text[k].g[i];

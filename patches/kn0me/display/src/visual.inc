@@ -62,7 +62,12 @@ LCODE static void vis_panel(u16 *fb, int v, int full)    /* every UI tick, FM an
     if (full) vis_begin(fb, v);
     if (v == V_BARS) for (int i = 0; i < 48; i++) { int h = vis_most(vs_h, i * 200 / 48, (i + 1) * 200 / 48) * 6 / 5; vis_col(fb, VS_X + 7 * i, 5, i, VS_FOOT - h, VS_FOOT); }
     else if (v == V_MIRROR) for (int i = 0; i < 67; i++) { int h = vis_most(vs_h, i * 200 / 67, (i + 1) * 200 / 67) * 169 >> 8; if (!h) h = 1; vis_col(fb, VS_X + 5 * i, 3, i, VS_MID - h, VS_MID + h); }
-    else if (v == V_FILTER) for (int i = 0; i < VS_W; i++) { int h = vs_h[i * 200 / VS_W] * 6 / 5; vis_col(fb, VS_X + i, 1, i, VS_FOOT - h, VS_FOOT); }      /* edge to edge, no outline: OFF has Yaesu's */
+    else if (v == V_FILTER) for (int i = 0; i < VS_W; i++) {      /* edge to edge, no outline: OFF has Yaesu's; 200 values on 336 columns: a slope from one to the next, not steps */
+        u32 s = (u32)i * (199 * 256) / (VS_W - 1), n = s >> 8, f = s & 255;
+        f = f <= 76 ? 0 : f >= 180 ? 256 : f;                    /* the column nearest to a value has its very height: no peak gets shorter */
+        int h = (int)(((vs_h[n] * (256 - f) + (n < 199 ? vs_h[n + 1] * f : 0)) * 6 + 640) / 1280);
+        vis_col(fb, VS_X + i, 1, i, VS_FOOT - h, VS_FOOT);
+    }
     else if (v == V_LINE) {
         int sum = 0, was = -1;
         #define VS_AT(i) ({ int p_ = (i) < 0 ? 0 : (i) > VS_W - 1 ? VS_W - 1 : (i), s_ = p_ * 38928 >> 8, n_ = s_ >> 8; vs_h[n_] * (256 - (s_ & 255)) + (n_ < 199 ? vs_h[n_ + 1] : 0) * (s_ & 255); })

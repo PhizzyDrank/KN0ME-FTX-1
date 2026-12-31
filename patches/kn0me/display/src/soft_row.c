@@ -32,6 +32,7 @@ u16 *chaotic_row_open(const u8 *now, const u8 *old, int all)       /* two of MAI
 }
 void chaotic_row_close(void)
 {
+    if (hi) lt_soft_rules(COPY - ROW_Y * SCREEN_W, lo, hi);
     if (hi) move(fb_from_handle(GR0_HANDLE) + ROW_Y * SCREEN_W, COPY);
     hi = 0;
 }

@@ -43,11 +43,12 @@ LCODE static u32 lc(u32 c)
 {
     if (!STYLED) return c;
     if (c == NAVY) return lt_pane() | LIT_C;
+    if (!LIGHT && chaotic_grid_look == 8) return c | LIT_C;          /* a dark style: the waterfall's shade as it is */
     static const u8 K[11] LDATA = {0, 4, 6, 8, 10, 12, 13, 14, 16, 17, 19};
     int r = (c >> 11) * 8, g = (c >> 5 & 63) * 4, b = (c & 31) * 8, m = r > g ? r : g, k = chaotic_grid_look;
     if (b > m) m = b;
     m = m > 159 ? 10 : m >> 4;
-    return LT->mixc(lt_pane(), k == 6 ? RGB(24, 84, 186) : k == 7 ? RGB(196, 92, 0) : k == 8 || k == 2 ? LT->trace(0, (int)LT->d) : lt_i(0xFFFF), K[m]) | LIT_C;
+    return LT->mixc(lt_pane(), k == 6 ? RGB(24, 84, 186) : k == 7 ? RGB(196, 92, 0) : k == 8 || (k == 2 && LIGHT) ? LT->trace(0, (int)LT->d) : lt_i(0xFFFF), K[m]) | LIT_C;
 }
 /* c * k / 256 each, ordered dither (4x4 Bayer), as bands.c's */
 static u16 glow(int x, int y, int t, int line)
@@ -91,7 +92,7 @@ void chaotic_grid_look_tick(void)
     int k = (FRAME(0x89) & 3) | (FRAME(0x86) >> 5 & 1) << 2 | (FRAME(0x88) >> 3 & 1) << 3;
     chaotic_grid_look = (u8)(k > 8 ? 0 : k);
     if (STYLED && !chaotic_grid_look) chaotic_grid_look = 9;        /* Yaesu's own, on the pane */
-    u16 n = (u16)(chaotic_grid_look | (chaotic_grid_look == 8 ? dcolor() << 4 : 0) | STYLED << 9);
+    u16 n = (u16)(chaotic_grid_look | (chaotic_grid_look == 8 || (chaotic_grid_look == 2 && LIGHT) ? dcolor() << 4 : 0) | STYLED << 9);
     if (n != sig) { if (sent) again = 1; sig = n; }
     sent = 1;
 }
@@ -158,6 +159,7 @@ void chaotic_grid_v(u16 *fb, int y, int x, int h, int n)
 void chaotic_grid_h(u16 *fb, int y, int x, int w, int n)
 {
     int k = chaotic_grid_look;
+    if (k == 9) { fill_rect(fb, lc(RTICK), y, x, w, 1); return; }
     if (k == 1 || k >= 6) { fill_rect(fb, lc(k == 1 ? QUIET : k == 6 ? STEEL : k == 7 ? AMBER : water), y, x, w, 1); return; }
     if (k == 3 || k == 4) { if (!n) fill_rect(fb, lc(k == 3 ? QUIET : RTICK), top, x, w, 1); return; }
     if (k == 5) {
@@ -165,7 +167,6 @@ void chaotic_grid_h(u16 *fb, int y, int x, int w, int n)
         fill_rect(fb, lc(RGB(30 + 42 * r / 256, 32 + 44 * r / 256, 38 + 50 * r / 256)), y, x, w, 1);
         return;
     }
-    if (k == 9) { fill_rect(fb, lc(RTICK), y, x, w, 1); return; }
     int r = y - top;
     glow_row(fb, y, x, x + w, r * r * 256 / (rows * rows), 72);
 }

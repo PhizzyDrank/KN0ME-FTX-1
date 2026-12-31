@@ -20,7 +20,7 @@ TAB_PAGE = [0, 1, 2, 2, 3]
 COLS = [
     [[('', [(0x96, 'LOOK')])],                              # one tile, three rows high: all that was STYLE, THEME, the colours, GRID and the ring's is behind it
      [('SCOPE', [(0, 'LEVEL'), (1, 'PEAK'), (2, 'MARKER'), (0x99, 'SPOTS')])],
-     [('PICTURES', [(0x9B, 'VISUALIZER'), (0x9E, 'WIDGET'), (0x9F, 'GLYPH')])],            # WIDGET: the picture in the caption row (scope_line.inc)
+     [('EXTRAS', [(0x9B, 'VISUALIZER'), (0x9E, 'WIDGET'), (0x9F, 'GLYPH')])],              # EXTRAS, not PICTURES.  WIDGET: the picture in the caption row (scope_line.inc)
      [('SCREEN', [(5, 'BACKLIGHT'), (4, 'CONTRAST'), (0x97, 'MEMORY'), (0x94, 'RING DIMMER')])]],      # CONTRAST: the whole screen's
     [[('RECEIVE', [(0x42, 'ATTENUATOR'), (0x43, 'PREAMP'), (0x44, 'AGC')]), (None, WIDE, [(0x1A, 'PARK FUNCTION KNOB')])],      # PARK FUNC: no room for a heading over a fourth row
      [('NOISE', [(0x49, 'BLANKER'), (0x4A, 'REDUCTION'), (0x36, 'NOTCH')])],

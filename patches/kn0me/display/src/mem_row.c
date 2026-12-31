@@ -66,7 +66,10 @@ static u16 brightest(const u16 *fb, int x, int y, int w, int h)
 /* the sign's box: the second key's (VFO, M-ALL: 55 px before it) right edge, both sides, and its ground row by row; whatever look that key has, the sign has */
 static void sign(u16 *fb, const row_t *r, u16 ink)
 {
-    for (int j = 0; j < ROW_H; j++) {
+    if (OPEN) {
+        lt_open(fb, r->y, r->x, SG_W, ROW_H);
+        lt_rule(fb, r->y + 3, r->x, ROW_H - 6); lt_rule(fb, r->y + 3, r->x + SG_W - 1, ROW_H - 6);
+    } else for (int j = 0; j < ROW_H; j++) {
         u16 *q = fb + (r->y + j) * SCREEN_W + r->x;
         u16 a = q[-4], b = q[-1], g = j > 3 && lum(a) > lum(b) + 150 ? b : a;           /* the ground: a letter of M-ALL can be at -4 */
         for (int i = 0; i < SG_W; i++) q[i] = i < 2 ? q[-i] : i >= SG_W - 2 ? q[-1 + i - (SG_W - 2)] : g;

@@ -3,7 +3,7 @@
 
     .venv/bin/python -P tools/dev/make_look_pages.py              # names, places' codes, accents: from tools/light/looks.py
     .venv/bin/python -P tools/dev/make_look_pages.py --art PNG    # and src/look_art.h, the small home screens' digits and trace, from a
-                                                                    capture of the single layout on 14.250.000 in MIDNIGHT with a signal
+                                                                    capture of the single layout on 14.250.000 on the background MIDNIGHT with a signal
 """
 import sys, pathlib
 ROOT = pathlib.Path(__file__).resolve().parents[2]; SRC = ROOT / 'patches/kn0me/display/src'
@@ -16,10 +16,10 @@ q = lambda c: (c[0] >> 3) << 11 | (c[1] >> 2) << 5 | c[2] >> 3
 S = lambda v: '{' + ','.join(f'"{x}"' for x in v) + '}'
 def main():
     L = ['/* Built by tools/dev/make_look_pages.py: do not edit. */', f'#define LP_W 0x{0x1000 + M.W:X}      /* touch codes: + the place on CUSTOMIZE, + {M.PLACES} the looks, + {M.CODES - 1} CUSTOMIZE itself */',
-         f'#define LP_LOOKS {len(looks.LOOKS)}', f'#define LP_GROUNDS {len(looks.GROUNDS)}', f'#define LP_ACCENTS {len(looks.ACCENTS)}', f'#define LP_PLACES {M.PLACES}',
+         f'#define LP_LOOKS {len(looks.LOOKS)}', f'#define LP_GROUNDS {len(looks.GROUNDS)}', f'#define LP_ACCENTS {len(looks.ACCENTS)}', f'#define LP_PLACES {M.PLACES}', f'#define LP_CELL0 {M.C_CELL}      /* CUSTOMIZE: the first cell, DEFAULT; then BACK */', f'#define LP_DEF {M.C_DEF}',
          f'static const char LN_LOOK[][12] LDATA = {S(x[0] for x in looks.LOOKS)};', f'static const char LN_GROUND[][12] LDATA = {S(looks.GROUNDS)};',
          f'static const char LN_CELL[][12] LDATA = {S(looks.CELLS)};', f'static const char LN_RING[][12] LDATA = {S(RING_NAMES)};',
-         'static const char LN_METER[][12] LDATA = {"NEEDLE","LED","ARC","DIGITS"};', 'static const char LN_PIC[][12] LDATA = {"COLUMNS","CURVE","TRACKS"};',
+         'static const char LN_METER[][12] LDATA = {"NEEDLE","LED","ARC","DIGITS"};',
          'static const u16 LP_RING[] LDATA = {' + ','.join(f'0x{q(c):04X}' for c in RINGS) + '};      /* 3 NONE: an empty ring */',
          'static const u16 LP_SWATCH[] LDATA = {' + ','.join(f'0x{q(SWATCH[n]):04X}' for n, *_ in looks.ACCENTS) + '};',
          'static const u8 LP_ACC[][2][4] LDATA = {' + ','.join('{{%s},{%s}}' % (','.join(map(str, d)), ','.join(map(str, l))) for _n, d, l in looks.ACCENTS) + '};      /* F, T, D, A: dark ground, light ground */']

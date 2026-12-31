@@ -10,7 +10,9 @@ import importlib.util as iu
 s = iu.spec_from_file_location('dmr_build', DMR / 'dsp/build_dsp.py'); base = iu.module_from_spec(s); s.loader.exec_module(base)   # addresses and the call8 encoder
 HOOKS = base.HOOKS + [(0x21F750, 0x228AD4, 'fus_hook'),            # each Fusion symbol
                       (0x2223AE, 0x22DF2C, 'lev_hook'),            # LEVEL: 4 ms of each receiver's audio
-                      (0x21BA49, 0x21B8CC, 'agc_hook')]            # the AGC's gain, for WIDGET's AGC
+                      (0x21BA49, 0x21B8CC, 'agc_hook'),            # the AGC's gain, for WIDGET's AGC
+                      (0x22DAF9, 0x22DDD4, 'af_append'), (0x22DB80, 0x22DDD4, 'af_append'),        # the audio picture twice as often (af.c)
+                      (0x22DBD5, 0x22CB38, 'af_fft'), (0x22DC3F, 0x22CB38, 'af_fft')]
 OUT = inputs.ROOT / 'build/experimental/dv'; MODES = {'off': 0, 'dmr': 1, 'nxdn48': 2, 'nxdn96': 3, 'p25': 4, 'auto': 5}
 
 
@@ -18,7 +20,7 @@ def build(mode, slots, probe=False):
     out = OUT / (mode + '_probe' * probe); out.mkdir(parents=True, exist_ok=True); T = str(inputs.TOOLS / 'xtensa-nxp_rt600_adsp_zephyr-elf-')
     stock = (inputs.IN / 'ifdsp.bin').read_bytes()
     if len(stock) != base.STOCK_LEN: raise SystemExit('not the stock IFDSP V01-10 image')
-    src = [DMR / 'dsp/hook.S', HERE / 'glue.c', DMR / 'dmr-rx/dmr_fe.c', DMR / 'dmr-rx/dmr_rx.c', DMR / 'dmr-rx/level.c', HERE.parent / 'rx/dv_fe.c', HERE.parent / 'rx/p25_rx.c', HERE.parent / 'rx/nxdn_rx.c', DMR / 'dsp/mem.c', HERE.parent / 'level/leveler.c', HERE.parent / 'level/leveler.S']
+    src = [DMR / 'dsp/hook.S', HERE / 'glue.c', HERE / 'af.c', DMR / 'dmr-rx/dmr_fe.c', DMR / 'dmr-rx/dmr_rx.c', DMR / 'dmr-rx/level.c', HERE.parent / 'rx/dv_fe.c', HERE.parent / 'rx/p25_rx.c', HERE.parent / 'rx/nxdn_rx.c', DMR / 'dsp/mem.c', HERE.parent / 'level/leveler.c', HERE.parent / 'level/leveler.S']
     elf = out / 'dv.elf'; objs = []
     for f in src:
         o = out / (f.name + '.o'); objs.append(o); opt = '-O3' if f.stem in ('dmr_fe', 'dv_fe') else '-O2'

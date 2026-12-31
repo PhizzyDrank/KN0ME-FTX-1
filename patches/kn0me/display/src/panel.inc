@@ -41,7 +41,7 @@ static u32 dv_src; static u8 dv_src_rx;        /* the caller's id, and the recei
 #define DV_METER_OFF() (!(FRAME(0x85) & 0x30))      /* DV METER on FUNC's CUSTOM page: no panel, and no word C4FM */
 extern u16 chaotic_amber;
 
-static u32 pn_f(int y) { return STYLED ? lt_key(y - PN_TOP, 68) : PN_FACE[y - PN_TOP]; }       /* a key's ground in row y */
+static u32 pn_f(int y) { return OPEN ? lt_ground_at(y) : STYLED ? lt_key(y - PN_TOP, 68) : PN_FACE[y - PN_TOP]; }       /* a key's ground in row y */
 static void pn_fill(u16 *fb, int c, int x, int y, int w, int h)          /* not the stock fill: black there is the stock clear */
 {
     if (STYLED && !(c & LIT_C)) {
@@ -50,10 +50,11 @@ static void pn_fill(u16 *fb, int c, int x, int y, int w, int h)          /* not 
     }
     for (; h > 0; h--, y++) for (int i = 0; i < w; i++) fb[y * SCREEN_W + x + i] = (u16)c;
 }
-static void pn_face(u16 *fb, int x, int y, int w, int h) { for (; h > 0; h--, y++) pn_fill(fb, (int)(pn_f(y) | LIT_C), x, y, w, 1); }
+static void pn_face(u16 *fb, int x, int y, int w, int h) { if (OPEN) lt_open(fb, y, x, w, h); else for (; h > 0; h--, y++) pn_fill(fb, (int)(pn_f(y) | LIT_C), x, y, w, 1); }
 static void pn_area(u16 *fb, const pn_place_t *p, int face)             /* all of it: the keys' face, or black.  Dual: up to the box's frame, clear of its round corners */
 {
     if (STYLED) lt_page_rect(fb, p->y, p->x, p->w, p->h);
+    if (OPEN && face) { lt_open(fb, p->y, p->x, p->w, p->h); return; }
     if (STYLED && !face) return;
     for (int r = 0; r < p->h; r++) {
         int e = r < p->h - 1 - r ? r : p->h - 1 - r, in = p->step == 7 || e > 1 ? 0 : e ? 1 : 2;
@@ -165,6 +166,7 @@ int chaotic_dv_covers(int x)                                            /* Yaesu
 }
 static int pn_join(u16 *fb, const pn_place_t *p)                          /* one row with the ATT keys; the seam's colour */
 {
+    if (OPEN) { lt_open(fb, PN_TOP, 437, 1, 69); lt_rule(fb, PN_TOP + 7, 437, 55); return 0; }
     int seam = STYLED ? (int)(lt_s(PN_SEAM) | LIT_C) : PN_SEAM;
     chaotic_rd_att_edge(PN_ROW, PN_TOP, 436, -1, 0); chaotic_rd_att_edge(fb, PN_TOP, p->x + p->w - 1, -1, 1);
     pn_fill(fb, seam, 437, PN_TOP, 1, p->h);
@@ -186,7 +188,7 @@ void chaotic_dv_panel(void)                                              /* ever
     u16 *fb = fb_from_handle(GR0_HANDLE);
     const pn_place_t *p = &PN_AT[pn.at];
     if (at != pn.at || layout != pn.layout) {
-        if (pn.at && layout == pn.layout && !EXPANDED()) { pn_area(fb, p, 0); if (pn.at == 1) { pn_fill(fb, 0, 437, PN_TOP, 1, p->h); chaotic_rd_att_edge(PN_ROW, PN_TOP, 436, -1, 1); } }      /* on a layout change, and for EXPAND, Yaesu clears: his dial or the taller scope may be there already */
+        if (pn.at && layout == pn.layout && !EXPANDED()) { pn_area(fb, p, 0); if (pn.at == 1) { pn_fill(fb, 0, 437, PN_TOP, 1, p->h); if (!OPEN) chaotic_rd_att_edge(PN_ROW, PN_TOP, 436, -1, 1); } }      /* on a layout change, and for EXPAND, Yaesu clears: his dial or the taller scope may be there already */
         u8 *z = (u8 *)&pn;
         for (unsigned i = 0; i < sizeof pn; i++) z[i] = 0;
         pn.at = (u8)at; pn.layout = (u8)layout; pn.full = 1;
@@ -217,7 +219,7 @@ void chaotic_dv_panel(void)                                              /* ever
         if (!look) pn_fill(fb, RGB(96, 98, 106), p->cx, p->cy + 1, PN_COLS * p->step - 1, 1);
         pn.err[0] = 1;
         if (at == 1) {
-            int seam = pn_join(fb, p); pn_fill(fb, seam, PN_KEY, PN_TOP, 1, p->h);
+            int seam = pn_join(fb, p); if (OPEN) lt_rule(fb, PN_TOP + 7, PN_KEY, 55); else pn_fill(fb, seam, PN_KEY, PN_TOP, 1, p->h);
             chaotic_fm_err(fb, PN_TOP + 11, PN_ERR - 18);
         }
     }

@@ -50,8 +50,8 @@ if __name__ == '__main__':
     img, st = pk.decode(raw, k), pk.decode(stock, k); m = pk.split(stock)
     hd = [i for i in range(cb.HDR) if raw[i] != stock[i]]
     say(all(m.start(1) <= i < m.end(2) for i in hd), f'header: only length and CRC differ from stock ({len(hd)} bytes), name and version V01-10 kept')
-    want = set(range(0x113C, 0x1148)) | set(range(0x41236, 0x41239)) | set(range(0x45D28, 0x45D2B)) | set(range(0x415D8, 0x415DB)) | set(range(0x44236, 0x44239)) | set(range(0x3D8D1, 0x3D8D4)); d = {i for i in range(len(st)) if img[i] != st[i]}
-    say(d and d <= want, f'{len(d)} bytes of Yaesu\'s program changed, all in the five calls and the boot table entry')
+    want = set(range(0x113C, 0x1148)) | set(range(0x41236, 0x41239)) | set(range(0x45D28, 0x45D2B)) | set(range(0x415D8, 0x415DB)) | set(range(0x44236, 0x44239)) | set(range(0x3D8D1, 0x3D8D4)) | {a - 0x200000 + 0x21E88 + i for a in (0x22DAF9, 0x22DB80, 0x22DBD5, 0x22DC3F) for i in range(3)}; d = {i for i in range(len(st)) if img[i] != st[i]}
+    say(d and d <= want, f'{len(d)} bytes of Yaesu\'s program changed, all in the nine calls and the boot table entry')
     src, dst, n = struct.unpack_from('<3I', img, 0x113C)
     say(src == 0x08000000 + len(st) and n == len(img) - len(st) and 0x1A3EA4 <= dst and dst + n <= 0x1B8000, f'boot table: copies {n} bytes from {src:#x} to {dst:#x}, the whole appended block')
     say(img[:0x1000] == st[:0x1000] and img[0x1000:0x1140 - 4] == st[0x1000:0x1140 - 4], 'flash config block, vectors and image header as stock')

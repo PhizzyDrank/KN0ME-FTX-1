@@ -82,7 +82,23 @@ LCODE u32 lt_litkey(int i, int h)                 /* never 0: that lets the page
     return c ? c : 1;
 }
 LCODE int lt_glow(void) { return STYLED && LT->s->glow; }
-LCODE u32 lt_hd(void) { return LT->set == PALE ? 0xF7BE : lt_key(1, 16) ^ 0x0020; }
+const volatile u32 lt_opens LDATA = OPEN_SETS;
+LCODE u32 lt_ground_at(int y) { return STYLED ? page(y) : 1; }
+LCODE u32 lt_hd(int y)
+{
+    if (!OPEN) return STYLED ? lt_key(1, 16) ^ 0x0020 : 0x5B0D;
+    u32 c = STYLED ? page(y) ^ 1 : 2;                       /* the page but for the last bit */
+    return c ? c : 2;
+}
+LCODE void lt_open(u16 *fb, int y, int x, int w, int h)
+{
+    if (STYLED) { lt_page_rect(fb, y, x, w, h); return; }
+    for (; h > 0; h--, y++) for (int i = 0; i < w; i++) fb[y * SCREEN_W + x + i] = 1;
+}
+LCODE void lt_rule(u16 *fb, int y, int x, int h)
+{
+    for (; h > 0; h--, y++) fb[y * SCREEN_W + x] = (u16)(STYLED ? mix565(page(y), rgbc(LT->s->label), 9) : 0x31A7);
+}
 
 LCODE static u32 hues(int r, int g, int b, int mx, int mn, int ink)       /* a colour, not a grey */
 {
@@ -169,7 +185,7 @@ LCODE void lt_fill(u16 *fb, u32 c, int y, int x, int w, int h)
         if (w >= 100 && h >= 60 && c == 0x18E4) { grad_rect(fb, LT->s->pane, LT->s->p0, -WIN_UP, 479 + WIN_UP, y, x, w, h); return; }      /* a window's */
         int dim = (r > 1 || g > 3 || b > 1) && r < 14 && b < 14 && g < 28 && (r > g / 2 ? r : g / 2) - b < 3;      /* a dark grey: a segment not lit, a track, a rule; a wide one is a surface */
         if (y < 29 && y + h <= 31 && inked()) c = lt_ib(c);
-        else c = dim && w <= 24 ? rgbc(LT->s->off) : dim && h <= 3 && w >= 40 ? rgbc(LT->set == PALE ? LT->s->line : LT->s->off) : lt_s(c);
+        else c = dim && w <= 24 ? rgbc(LT->s->off) : dim && h <= 3 && w >= 40 ? rgbc(LT->s->off) : lt_s(c);
     }
     for (; h > 0; h--, y++) { u16 *p = fb + y * SCREEN_W + x; for (int i = 0; i < w; i++) p[i] = (u16)c; }
 }
@@ -200,11 +216,18 @@ LCODE static int is_glyph(const spr *s, int *top)
 }
 static u32 art(u32 p);
 LCODE static int near(u32 a, u32 b) { int r = (int)(a >> 11) - (int)(b >> 11), g = (int)(a >> 5 & 63) - (int)(b >> 5 & 63), l = (int)(a & 31) - (int)(b & 31); return r * r < 5 && g * g < 17 && l * l < 5; }
-LCODE static int onkey(u32 l)                                /* is this pixel a key's face? */
+LCODE void lt_soft_rules(u16 *fb, int lo, int hi)            /* Yaesu's keys leave one column of page between them; on a white page nobody sees it */
+{
+    if (!(RULED_SETS >> LT->set & 1)) return;
+    for (int x = 133; x < SCREEN_W; x += 133) if (x >= lo && x < hi)
+        for (int y = 420; y < 480; y++) { u16 *p = fb + y * SCREEN_W + x; if (near(*p, page(y))) *p = (u16)rgbc(LT->s->low); }
+}
+LCODE static int onkey(u32 l, u32 pg, int row)               /* is this pixel a key's face?  row: in an open ATT row the page is */
 {
     if (!l) return 0;
+    if (row && OPEN && near(l, pg)) return 1;
     if (LIGHT && l >> 11 > 25 && (l & 31) > 25) return 1;
-    return l == lt_s(0x0821) || (LT->set != PALE && (near(l, lt_key(8, 16)) || l == rgbc(LT->s->mid1)));
+    return l == lt_s(0x0821) || near(l, lt_key(8, 16)) || l == rgbc(LT->s->mid1);
 }
 LCODE void lt_sprite(u16 *fb, int y, int x, const void *desc, int under)
 {
@@ -226,7 +249,7 @@ LCODE void lt_sprite(u16 *fb, int y, int x, const void *desc, int under)
                 else if (!glyph) {
                     u32 l = small ? fb[(y + row) * SCREEN_W + x - 1] : 0; int v = maxc(p);
                     if (row != was) { was = row; g0 = v < 13 ? v : 12; }
-                    if (onkey(l)) {                      /* a word with its own dark ground: on the key it stands on */
+                    if (onkey(l, pg, x < 440 && s->h <= 26 && ((y >= 150 && y < 200) || (y >= 350 && y < 400)))) {                      /* a word with its own dark ground: on the key it stands on */
                         u32 r = p >> 11, g = p >> 5 & 63, b = p & 31;
                         r = r * (u32)top / (u32)(v ? v : 1); g = g * (u32)top / (u32)(v ? v : 1); b = b * (u32)top / (u32)(v ? v : 1);
                         if (r > 31) r = 31;
@@ -239,7 +262,7 @@ LCODE void lt_sprite(u16 *fb, int y, int x, const void *desc, int under)
                         else if (under && v - lo < 4) *d = (u16)(v < 13 ? mix565(pg, rgbc(LT->s->pane), v > 6 ? 31 : v * 31 / 6) : mix565(rgbc(LT->s->pane), rgbc(LT->s->label), v));      /* the filter's curve: its fill runs out into the page, its edge is the outline's */
                         else if (line && v - lo < 4 && v < 16) *d = (u16)mix565(pg, rgbc(LT->s->line), v > 5 ? 31 : v * 6);
                         else if (small && v < 2 && (l == pg || !l || row == 0)) *d = gnd ? (u16)pg : 0;          /* its own black ground, on the page */
-                        else *d = (u16)(v >= 2 && v < 11 && v - lo < 4 ? lt_key(row, s->h) : (row < 2 ? v < 15 : s->h >= 30 && row >= s->h - 2 && v < 26) && v - lo < 4 && LT->set != PALE ? lt_key(8, 16) : art(p));
+                        else *d = (u16)(v >= 2 && v < 11 && v - lo < 4 ? lt_key(row, s->h) : (row < 2 ? v < 15 : s->h >= 30 && row >= s->h - 2 && v < 26) && v - lo < 4 ? lt_key(8, 16) : art(p));
                     }
                 }
                 else {
@@ -287,7 +310,7 @@ LCODE static u32 art(u32 p)
     int r = (int)(p >> 11), g = (int)(p >> 6 & 31), b = (int)(p & 31), mx = r > g ? r : g, mn = r < g ? r : g;
     if (b > mx) mx = b;
     if (b < mn) mn = b;
-    return LT->set != PALE && mx > 1 && mx < 12 && mx - mn < 4 ? lt_key(8, 16) : lt_s(p);
+    return mx > 1 && mx < 12 && mx - mn < 4 ? lt_key(8, 16) : lt_s(p);
 }
 LCODE __attribute__((used)) int lt_block(u16 *fb, int y, int x, const u16 *px, int w, int h)
 {
@@ -314,7 +337,7 @@ LCODE __attribute__((used)) void lt_text(u32 *a)
     a[1] = lit ? 0xFFFF : y < 28 ? lt_ib(a[1]) : lt_i(a[1]);
     if (a[2] & LIT_C) a[2] &= 0xFFFF;
     else if (a[2] < 2 || (a[2] < 0x1000 && (a[2] & 0x7FF) < 0x82 && (a[2] & 31) < 3)) a[2] = page(y + (int)a[0] / 2);
-    else if (a[2] == 0x18E4 && y >= 28 && LT->set != PALE) a[2] = mix3(LT->s->pane, LT->s->p0, y + (int)a[0] / 2 + WIN_UP, 479 + WIN_UP, 8);        /* a window's */
+    else if (a[2] == 0x18E4 && y >= 28) a[2] = mix3(LT->s->pane, LT->s->p0, y + (int)a[0] / 2 + WIN_UP, 479 + WIN_UP, 8);        /* a window's */
     else if (a[2] == 0x18E4 || a[2] == 0x3186) a[2] = y < 28 ? bar_at(14) : lt_s(a[2]);
     else a[2] = lt_s(a[2]);
 }

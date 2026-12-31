@@ -166,9 +166,24 @@ def main():
                        "mode and SPAN, amber for STOP. Same descriptors, boxes and places; each picture written into the old one's own arrays. "
                        'Built by tools/dev/make_caption_row.py.',
         'runs': out}, indent=1) + '\n')
+    speeds()
     for t, r, n, p, tot, wh in used: print(f'{t:8} runs {r:3}/{n:3}  pixels {p:4}/{tot:4}  {wh}')
     print(f'{len(out)} runs -> {OUT}')
     if '--sheet' in sys.argv: contact(sheet, sys.argv[sys.argv.index('--sheet') + 1])
+
+
+def speeds():
+    """FAST 3 and FAST 4, which Yaesu has not (speed.c): pictures of our own, as FAST 1's"""
+    out = ['/* FAST 3 and FAST 4 for the row above the scope.  Built by tools/dev/make_caption_row.py. */',
+           'typedef struct { u16 w, h; u32 n; const u16 *runs, *pixels; } speed_pic;']
+    for k in '34':
+        w, h, *_ = descriptor(0x6059909C); w = GROUP_W[0x6059909C]; cov = cover('FAST ' + k, w, h, LEFT).flatten(); rs = runs_of(cov, 10 ** 6)
+        a = [v for s, e in rs for v in (s, e - s)]; px = [rgb565(WHITE, cov[i]) for s, e in rs for i in range(s, e)]
+        lst = lambda v: '\n'.join('    ' + ', '.join('0x%X' % x for x in v[i:i + 24]) + ',' for i in range(0, len(v), 24))
+        sec = '__attribute__((section(".light.rodata")))'
+        out += [f'static const u16 fast{k}_runs[] {sec} = {{\n{lst(a)}\n}};', f'static const u16 fast{k}_px[] {sec} = {{\n{lst(px)}\n}};',
+                f'static const speed_pic speed_fast{k} {sec} = {{ {w}, {h}, {len(rs)}, fast{k}_runs, fast{k}_px }};']
+    (ROOT / 'patches/kn0me/display/src/speed_sprites.h').write_text('\n'.join(out) + '\n')
 
 
 def contact(sheet, path):

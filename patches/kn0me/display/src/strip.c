@@ -97,7 +97,6 @@ R3 int chaotic_row_icon(int id, int first)
 }
 
 /* ---- dual (its two halves' mode keys at x 320 and 720) and stacked (720, one over the other) */
-#define HD_LIT (STYLED ? HD_LIT_L : 0x5B0D)                                           /* a face's top highlight row (rd_filter.c) */
 static struct { u8 on, layout; u16 tags; short x, x1, y, min; } sd[3];      /* left / upper, right / lower; 2: single */
 R3 int chaotic_strip_left(int x)       /* the left edge of our boxes when they stand at x in the upper header, else 0 (rd_filter.c, stale) */
 {
@@ -111,7 +110,7 @@ R3 static int cut(const u16 *fb, int k)                         /* somebody clea
     if (sd[k].layout == 2 && sd[k].x < 190 + 400 * k && !q[190 + 400 * k]) return 1;      /* Yaesu's clear of the memory X, 186-195, falls between them */
     for (int i = 0, n = sd[k].x1 - sd[k].x; i < 5; i++) {
         int x = sd[k].x + 3 + (n - 8) * i / 4;
-        if ((r[x] != HD_LIT && r[x + 4] != HD_LIT) || !q[x]) return 1;     /* a seam between two boxes is not a cut */
+        if ((r[x] != HD_LIT(sd[k].y + 1) && r[x + 4] != HD_LIT(sd[k].y + 1)) || !q[x]) return 1;     /* a seam between two boxes is not a cut */
     }
     return 0;
 }
@@ -155,10 +154,10 @@ R3 void chaotic_strip_tick(u16 *fb, int layout)
 {
     if (layout != 2 && layout != 3) { sd[0].on = sd[1].on = 0; return; }
     sd[2].on = 0;
-    if (layout == 2 && fb[33 * SCREEN_W + 330] != HD_LIT) return;      /* his keys are not up yet: the last screen */
+    if (layout == 2 && fb[33 * SCREEN_W + 330] != HD_LIT(33)) return;      /* his keys are not up yet: the last screen */
     for (int k = 0; k < 2; k++) {
         int b = 0x4C * BLK((layout == 3 ? 8 : 2) + k, FRAME(0xA3) & 0x80), slot = (layout == 3 ? 8 : 2) + k;
-        if (fb[((layout == 2 ? 32 : 32 + 199 * k) + 1) * SCREEN_W + (layout == 2 ? 320 + 400 * k : 720) + 10] != HD_LIT) continue;     /* no mode key: a pop-up, or he is not done */
+        if (fb[((layout == 2 ? 32 : 32 + 199 * k) + 1) * SCREEN_W + (layout == 2 ? 320 + 400 * k : 720) + 10] != HD_LIT(layout == 2 ? 33 : 33 + 199 * k)) continue;     /* no mode key: a pop-up, or he is not done */
         side(fb, k, layout, FRAME(0xC7 + b) | chaotic_lv(&FRAME(0), slot), FRAME(0xC4 + b) & 3, FIRST((const u8 *)&FRAME(0) - 1 + b, slot));
     }
 }

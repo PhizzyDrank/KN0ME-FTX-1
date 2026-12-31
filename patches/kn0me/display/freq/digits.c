@@ -3,6 +3,7 @@
  * This does the same sum in integers, and the tint may change from row to row.
  * Solid colours come out bit for bit as Yaesu's. */
 #include "freq.h"
+#define RGB5(q) ((u32)((q).r >> 3 << 11 | (q).g >> 2 << 5 | (q).b >> 3))
 
 const color freq_palette[COLORS + MORE] = {
     /* 0-4 are the colours from before: Yaesu's three, teal, steel grey */
@@ -97,7 +98,7 @@ u32 freq_tint(u32 code)
     if (LIGHT) {
         static const u8 of[7] __attribute__((section(".tiles"))) = { 1, 2, 0, 0, 0, 3, 4 };
         special = code == 7;
-        return code == 2 ? 0xC062 : code == 4 ? 0x84B4 : LT->freq(special ? freq_style : of[code], 0, 1);
+        return code == 2 ? RGB5(LT->s->air) : code == 4 ? RGB5(LT->s->rest) : LT->freq(special ? freq_style : of[code], 0, 1);
     }
     special = code == 7;
     return special ? freq_palette[COLOR_OF(freq_style)].solid : tint[code];

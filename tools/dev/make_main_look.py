@@ -1,11 +1,11 @@
 """LOOK and CUSTOMIZE, MAIN's half.  The third piece of make_main_custom.py, which imports this.
 
-What stands now is in the settings it always was in (F-, T-, D-, A-COLOR, GRID, STYLE, the ring's two, METER LOOK and C4FM PICTURE).  LOOK_AT says which look
+What stands now is in the settings it always was in (F-, T-, D-, A-COLOR, GRID, STYLE, the ring's two, METER LOOK).  The C4FM picture is DV METER's, on FM/C4FM.  LOOK_AT says which look
 that is, 0xA0 | 0-9; every look has a slot of six bytes (tools/light/looks.py, pack), filled when the look is left, so each keeps its own changes.  An empty
 slot (bit 7 of its first byte) is the factory's.  Any other value of LOOK_AT: a radio that never had looks, or was reset; it starts in the first.
 
 The two pages are pages of FUNC, as PMG's picker: the frame's page byte is 5 (LOOK) or 6 (CUSTOMIZE), then the cursor + 1, the look, the open cell (0 none); in the
-cells' place six bytes a look, or those of the look in use.  Touch codes W + 0-32 the places of CUSTOMIZE, W + 33-43 those of LOOK."""
+cells' place six bytes a look, or those of the look in use.  Touch codes W + 0-31 the places of CUSTOMIZE, W + 32-42 those of LOOK."""
 import pathlib, sys
 ROOT = pathlib.Path(__file__).resolve().parents[2]; sys.path[:0] = [str(ROOT / 'tools/light'), str(ROOT / 'tools/dev')]
 from looks import LOOKS, GROUNDS, ACCENTS, CELLS, SIZE, pack, ground_set                       # noqa: E402
@@ -13,9 +13,9 @@ LOOK_AT, SLOTS = 0x5099, 0x509E                      # saved
 LPAGE, LCUR, LACT = 0x85FFF2, 0x85FFF3, 0x85FFFD     # our RAM: 0, 5 or 6; the cursor; the cell the knob turns + 1
 W, NBG, NACC, NCELL = 0x4D1, len(GROUNDS), len(ACCENTS), len(CELLS)
 C_ACC, C_CELL = NBG, NBG + NACC; C_DEF, C_BACK = C_CELL + NCELL, C_CELL + NCELL + 1; PLACES = C_BACK + 1; CODES = PLACES + len(LOOKS) + 1
-IDS = [0x90, 0x91, 3, 0x9A, 0x98, 0, 0x92, 0x93, 0]  # the cells' function ids; METERS and C4FM METER have none
-METERS, PICS = 3, 2                                  # their last values
-assert (PLACES, CODES) == (33, 44) and W + CODES <= 0x500 and NBG <= 16
+IDS = [0x90, 0x91, 3, 0x9A, 0x98, 0, 0x92, 0x93]     # the cells' function ids; METERS has none
+METERS, PICS = 3, 2                                  # METERS' last value, the digital meter's last picture
+assert (PLACES, CODES) == (32, 43) and W + CODES <= 0x500 and NBG <= 16
 
 
 def program(M):
@@ -27,11 +27,11 @@ def program(M):
     return [
         # what stands now -> six bytes at r2 (r1, r3, r14 used)
         lab('LKG'), *ld(1, M.FREQ), bit7(1), sb(1, 2), *ld(1, M.SCOPE), *ld(3, OPTS), andi(3, 3), shl(3, 5), orr(3, 1), sb(1, 2, 1),
-        *ld(1, M.AUDIO_COLOR), low5(1), *ld(3, OPTS), shr(3, 4), andi(3, 3), shl(3, 5), orr(3, 1), sb(1, 2, 2),
+        *ld(1, M.AUDIO_COLOR), low5(1), sb(1, 2, 2),
         *ld(1, M.TEXT_COLOR), *ld(3, M.SCOPE_GRID), shl(3, 4), orr(3, 1), sb(1, 2, 3), *ld(1, RV), *ld(3, RM), shl(3, 4), orr(3, 1), sb(1, 2, 4), *ld(1, M.STYLE_AT), sb(1, 2, 5), RET,
         # six bytes at r2 -> what stands now (r1, r3-r5, r14 used)
         lab('LKS'), lb(2, 1), b('75217f'), *st(M.FREQ, 1), lb(2, 3, 1), mov(3, 1), low5(1), *st(M.SCOPE, 1), shr(3, 5), andi(3, 3),
-        lb(2, 4, 2), mov(4, 5), shr(5, 5), andi(5, 3), shl(5, 4), orr(5, 3), bit7(3), *st(OPTS, 3), low5(4), *ld(1, M.AUDIO_COLOR), b('7521e0'), orr(4, 1), *st(M.AUDIO_COLOR, 1),
+        call('PICOF'), shl(1, 4), orr(1, 3), bit7(3), *st(OPTS, 3), lb(2, 4, 2), low5(4), *ld(1, M.AUDIO_COLOR), b('7521e0'), orr(4, 1), *st(M.AUDIO_COLOR, 1),
         lb(2, 3, 3), mov(3, 1), andi(1, 15), *st(M.TEXT_COLOR, 1), shr(3, 4), *st(M.SCOPE_GRID, 3), lb(2, 3, 4), mov(3, 1), andi(1, 15), *st(RV, 1), shr(3, 4), *st(RM, 3),
         lb(2, 1, 5), *st(M.STYLE_AT, 1), RET,
         # -> r1 = the look in use; the first power-up with looks, and after a reset: the first of them, as the factory has it
@@ -99,13 +99,22 @@ def program(M):
         imm(7, 40), lab('gc2'), mov(6, 1), b('fb26ff'), call('CSTEP'), subi(7, 1), ('bne', 'gc2'), ('bra', 'go9'),
         # r1 = a cell + 1 -> r1 = its value
         lab('CVAL'), li(14, 'LKIDS'), add(1, 14), lb(14, 14), cmpi(14, 0), ('beq', 'cv1'), mov(14, 1), jump('VALUE'),
-        lab('cv1'), mov(1, 2), *ld(1, OPTS), cmpi(2, NCELL), ('beq', 'cv2'), andi(1, 3), RET, lab('cv2'), shr(1, 4), andi(1, 3), RET,
+        lab('cv1'), *ld(1, OPTS), andi(1, 3), RET,
         # r1 = a cell + 1, r2 = the direction: one step, by the routine the setting has everywhere
         lab('CSTEP'), push(6, 6), mov(1, 6), imm(1, 0), cmpi(2, 0), ('bgt', 'cs1'), imm(1, 1), lab('cs1'), *ctx(M.CTXM, M.K_DIR, 1, True),
         li(14, 'LKIDS'), add(6, 14), lb(14, 1), cmpi(1, 0), ('beq', 'cs2'), call('FIND'), cmpi(14, 0), ('beq', 'cs9'), b('ede103'), b('7f11'), ('bra', 'cs9'),
-        lab('cs2'), mov(6, 1), call('CVAL'), *st(M.BARS, 1), li(3, M.BARS), imm(2, METERS), cmpi(6, NCELL), ('bne', 'cs3'), imm(2, PICS), lab('cs3'), b('6601'), call(M.KNOB_STEP), *ld(2, M.BARS), *ld(1, OPTS),
-        cmpi(6, NCELL), ('beq', 'cs4'), b('752170'), ('bra', 'cs5'), lab('cs4'), andi(1, 15), shl(2, 4), lab('cs5'), orr(2, 1), bit7(1), *st(OPTS, 1),
+        lab('cs2'), mov(6, 1), call('CVAL'), *st(M.BARS, 1), li(3, M.BARS), imm(2, METERS), b('6601'), call(M.KNOB_STEP), *ld(2, M.BARS), *ld(1, OPTS),
+        b('752170'), orr(2, 1), bit7(1), *st(OPTS, 1),
         lab('cs9'), call('LKSAVE'), pop(6, 6), RET,
+        # ---- DV METER on FUNC's FM/C4FM tab: OFF, or the digital meter's picture
+        # -> r1 = the picture, 0-2 (r14 used); a byte without our mark has none chosen
+        lab('PICOF'), *ld(1, OPTS), cmpi(1, 0x80), ('bltu', 'po0'), shr(1, 4), andi(1, 7), cmpi(1, PICS + 1), ('bltu', 'po1'), lab('po0'), imm(1, 0), lab('po1'), RET,
+        # -> r1 = its value, 0 OFF (r14 kept)
+        lab('DVGET'), push(14, 14), *ld(1, M.AUDIO_COLOR), shr(1, 6), andi(1, 1), ('bne', 'dg0'), call('PICOF'), addi(1, 1), ('bra', 'dg1'), lab('dg0'), imm(1, 0), lab('dg1'), pop(14, 14), RET,
+        # the knob, or a tap on its row.  OFF is bit 6 of A-COLOR's byte and leaves the picture where it was
+        lab('KDV'), call('DVGET'), *st(M.BARS, 1), li(3, M.BARS), imm(2, PICS + 1), b('6601'), call(M.KNOB_STEP), *ld(2, M.BARS), *ld(1, M.AUDIO_COLOR), b('7521bf'), cmpi(2, 0), ('bne', 'dvk1'),
+        b('753140'), *st(M.AUDIO_COLOR, 1), RET,
+        lab('dvk1'), *st(M.AUDIO_COLOR, 1), subi(2, 1), shl(2, 4), *ld(1, OPTS), andi(1, 15), cmpi(1, METERS + 1), ('bltu', 'dvk2'), imm(1, 0), lab('dvk2'), orr(2, 1), bit7(1), *st(OPTS, 1), RET,
         *[x for n in range(CODES) for x in (lab('LT%d' % n), imm(2, n), jump('LTAP'))],
         lab('LKIDS'), data([0] + IDS),
         lab('LKDEF'), data(b''.join(map(pack, LOOKS))),

@@ -13,16 +13,15 @@ void lt_set_of(lset *own, int style, int text);       /* light.c */
 static u8 lp_on;                                      /* the page on screen, 5 or 6 */
 static u8 lp_tint LVAR = 0;                           /* chaotic_tints then: T-COLOR is on most of it */
 static u8 lp[64] LVAR = {0};                          /* its bytes, from 0x13A on */
-typedef struct { u8 f, d, a, t, g, m, pic, r1, r2, s; } slot_t;
+typedef struct { u8 f, d, a, t, g, m, r1, r2, s; } slot_t;
 
 LCODE static slot_t slot(const u8 *v)
 {
-    slot_t o = { v[0] & 31, v[1] & 31, v[2] & 31, v[3] & 15, v[3] >> 4, v[1] >> 5 & 3, v[2] >> 5 & 3, v[4] & 15, v[4] >> 4, v[5] & 15 };
+    slot_t o = { v[0] & 31, v[1] & 31, v[2] & 31, v[3] & 15, v[3] >> 4, v[1] >> 5 & 3, v[4] & 15, v[4] >> 4, v[5] & 15 };
     if (o.d > 17) o.d = 0;
     if (o.a > 17) o.a = 0;
     if (o.t > 14) o.t = 0;
     if (o.g > 8) o.g = 0;
-    if (o.pic > 2) o.pic = 0;
     if (o.r1 > 14) o.r1 = 0;
     if (o.r2 > 14) o.r2 = 0;
     if (o.s >= LP_GROUNDS) o.s = 0;
@@ -44,7 +43,7 @@ LCODE static void mini(u16 *fb, int x0, int y0, slot_t o)
     for (int y = 0; y < MH; y++) {
         u32 bg = y < 55 ? mx(c565(k.p0), c565(k.p1), y * 10 / 55) : pane;
         if (y < 7) bg = c565(k.bar[y * 2]);
-        if (y >= 40 && y < 55) bg = key;
+        if (y >= 40 && y < 55 && !(lt_opens >> o.s & 1)) bg = key;
         for (int x = 0; x < MW; x++) line[x] = (u16)bg;
         if (y >= 9 && y < 37) {                       /* the frequency */
             const u8 *m = LA_DIGITS + (y - 9) * 50; u32 c = LT->colour(&k, 0, o.f, y - 9, 28);
@@ -150,7 +149,7 @@ LCODE static void look_page(u16 *fb, const u8 *d, int all)
 LCODE static const char *cell_name(slot_t o, int i)
 {
     int p = o.s >= PALE;
-    return i == 0 ? RN_F[p][o.f] : i == 1 ? RN_T[p][o.t] : i == 2 ? RN_D[p][o.d] : i == 3 ? RN_A[p][o.a] : i == 4 ? RN_G[o.g] : i == 5 ? LN_METER[o.m] : i == 6 ? LN_RING[o.r1] : i == 7 ? LN_RING[o.r2] : LN_PIC[o.pic];
+    return i == 0 ? RN_F[p][o.f] : i == 1 ? RN_T[p][o.t] : i == 2 ? RN_D[p][o.d] : i == 3 ? RN_A[p][o.a] : i == 4 ? RN_G[o.g] : i == 5 ? LN_METER[o.m] : LN_RING[i == 6 ? o.r1 : o.r2];
 }
 LCODE static void look_head(u16 *fb, const char *s, int y) { word(fb, s, 15, HEAD_C, BG, 8, y, 1); }
 LCODE static void customize_page(u16 *fb, const u8 *d, int all)
@@ -175,13 +174,13 @@ LCODE static void customize_page(u16 *fb, const u8 *d, int all)
             int x = 2 + 80 * n, y = 156;
             fill_rect(fb, BG, y, x, 76, 36); fill_rect(fb, LP_SWATCH[n] | LIT_C, y + 5 * (s || on), x + 5 * (s || on), 76 - 10 * (s || on), 36 - 10 * (s || on));
             if (s || on) frame(fb, s ? NAME_C : chaotic_amber, x, y, 76, 36, s ? 3 : 2);
-        } else if (i < 31) {
-            int n = i - 22, open = d[3] == n + 1; const char *v = cell_name(o, n);
+        } else if (i < LP_DEF) {
+            int n = i - LP_CELL0, open = d[3] == n + 1; const char *v = cell_name(o, n);
             if (!moved && open == (lp[3] == n + 1) && v == cell_name(w, n)) continue;
             lk_cell(fb, CX(n % 3), 218 + 66 * (n / 3), LN_CELL[n], v, s, open);
         } else if (moved) {
-            face_t f = face(s); int x = i == 31 ? 2 : 602;
-            fill_rect(fb, f.bg, 416, x, 196, 60); word(fb, i == 31 ? "DEFAULT" : "BACK", 21, f.name, f.bg, x + 98, 436, 0);
+            face_t f = face(s); int x = i == LP_DEF ? 2 : 602;
+            fill_rect(fb, f.bg, 416, x, 196, 60); word(fb, i == LP_DEF ? "DEFAULT" : "BACK", 21, f.name, f.bg, x + 98, 436, 0);
             if (s && !f.full) fill_rect(fb, chaotic_amber, 416, x, 4, 60);
         }
     }
@@ -211,8 +210,8 @@ LCODE static void lp_touch(int x, int y)
     else if (y < 54) ;
     else if (y < 134) n = x / 133 > 5 ? -1 : x / 133 + 6 * (y >= 94);
     else if (y >= 154 && y < 194) n = LP_GROUNDS + x / 80;
-    else if (y >= 216 && y < 414) { if (c < 3) n = 22 + c + 3 * ((y - 216) / 66); }
-    else if (y >= 414) n = c == 0 ? 31 : c == 3 ? 32 : -1;
+    else if (y >= 216 && y < 414) { n = LP_CELL0 + c + 3 * ((y - 216) / 66); if (c > 2 || n >= LP_DEF) n = -1; }      /* the ninth place is empty */
+    else if (y >= 414) n = c == 0 ? LP_DEF : c == 3 ? LP_DEF + 1 : -1;
     chaotic_pmg_took = 1;
     if (n >= 0) { chaotic_send_raw(1, LP_W + n, 0); chaotic_send_raw(0, LP_W + n, 0); }
 }

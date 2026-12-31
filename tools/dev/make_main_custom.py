@@ -99,7 +99,7 @@ ITEMS = [(D_COLOR, SCOPE_NAMES, SCOPE, 'KDC'),
          (T_COLOR, TEXTS, TEXT_COLOR, 'KTC'),
          (A_COLOR, ['ORIGINAL', 'ICE', 'COBALT', 'VIOLET', 'MAGENTA', 'ROSE', 'RED', 'FIRE', 'AMBER', 'GOLD', 'LIME', 'EMERALD', 'TEAL', 'DARK',
                    'INFERNO', 'VIRIDIS', 'RAINBOW', 'WHITE'], AUDIO_COLOR, 'KAC'),          # freq/af.c's own
-         (VISUAL, V.NAMES, AUDIO_COLOR, V.KNOB), (DV_METER, ['OFF', 'ON'], AUDIO_COLOR, 'KDV'),
+         (VISUAL, V.NAMES, AUDIO_COLOR, V.KNOB), (DV_METER, ['OFF', 'COLUMNS', 'CURVE', 'TRACKS'], AUDIO_COLOR, 'KDV'),
          (0x92, [n for n, _ in RINGS], 0x4B5D, 0xFFF13364),
          (0x93, [n for n, _ in RINGS], 0x4B5F, 0xFFF13377),
          (0x94, [str(n) for n in range(21)], 0x4B4A, 0xFFF1322B),        # LED DIMMER
@@ -234,7 +234,7 @@ prog = [
     b('7eae'), call(MEM_GET), b('7ebe'), ('bra', 'v2'),                                        # no address: MEM DISPLAY
     lab('v1'), b('5811'), b('58ef'), b('755f%02x' % SET), ('beq', 'v0'), b('755f%02x' % A_COLOR), ('bne', 'v3'), b('75211f'),        # three in one byte: the colour ...
     lab('v3'), b('755f%02x' % VISUAL), ('bne', 'v4'), b('7eae'), call(V.GET), b('7ebe'), ('bra', 'v2'),      # make_main_visual.py
-    lab('v4'), b('755f%02x' % DV_METER), ('bne', 'v5'), b('6861'), b('6411'), b('fd74d101'), ('bra', 'v2'),     # ... and not bit 6: the digital call's panel
+    lab('v4'), b('755f%02x' % DV_METER), ('bne', 'v5'), call('DVGET'), ('bra', 'v2'),     # ... and bit 6, off: the digital call's panel (make_main_look.py)
     lab('v5'), b('755f%02x' % THEME), ('bne', 'v6'), call('THEMEV'), ('bra', 'v2'),                         # THEME: the preset that matches, else MIXED
     lab('v6'),                                           # AMMETER is bits 0-1 ...
     lab('v7'), b('755f%02x' % LINE_ID), ('bne', 'v2'), b('6841'), ('bra', 'v2'), lab('v0'), b('64f1'),                                              # ... and SCOPE LINE's picture the high half
@@ -367,8 +367,6 @@ prog = [
     lab('KAC'), *ld(1, AUDIO_COLOR), b('75211f'), *st(BARS, 1), li(3, BARS), imm(2, AUDIOS - 1), b('6601'), call(KNOB_STEP),
     *ld(2, BARS), *ld(1, AUDIO_COLOR), b('7521e0'), b('5721'), b('c3e1'), b('02'),       # and #-32, r1 ; or r2, r1: bits 6 and 7 stay
     lab('KSP'), li(3, SPOTS), b('6652'), b('6601'), jump(KNOB_STEP),
-    lab('KDV'), imm(1, DV_METER), call('VALUE'), *st(BARS, 1), li(3, BARS), b('6612'), b('6601'), call(KNOB_STEP),
-    *ld(2, BARS), b('fd74d201'), b('6c62'), *ld(1, AUDIO_COLOR), b('7521bf'), b('5721'), b('c3e1'), b('02'),      # xor #1, shll #6, r2 ; and #~64, r1
 
     # ---- the knob over the grid (0xFFF2E5C9): 6[r0] = the new cell, 7[r0] the direction, +-1
     lab('GKNOB'), b('8989'), call('LKN'), b('6101'), ('beq', 'kz'), b('6702'), lab('kz'), b('898a'), call('SWROW'), b('6101'), ('beq', 'k0'), b('6702'), lab('k0'),     # PMG's picker, a page of this screen (make_main_pmg.py)

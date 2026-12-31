@@ -12,7 +12,7 @@ typedef struct { u8 f, d, a; char name[9]; } ltheme;
 /* what styles share: the light one has the light styles' colours, the dark one is the radio's own tables (no lpool for it) */
 typedef struct { lfreq freq[32]; ltext text[15]; lsig scope[18], audio[18]; ltheme theme[18]; } lpool;
 /* a style: page, boxes, keys, bars */
-typedef struct { lrgb p0, p1, pane, key[16], bar[16], low, line, label, dim, off, koff, mark, air,
+typedef struct { lrgb p0, p1, pane, key[16], bar[16], low, line, label, dim, off, koff, mark, air, rest,         /* ... air, rest: the digits on the air, and of Yaesu's dimmed VFO */
     mid0, mid1,                                 /* raised or picked surfaces */
     g1, g2,                                     /* the weakest grey of a surface, of a letter */
     hue, sel, barink; u8 glow, tint;            /* a coloured mark not lit; the picked key, 0 T-COLOR's; letters on the bar; picked = filled, white words; follows T-COLOR */
@@ -42,7 +42,14 @@ u32 lt_i(u32 c);                                /* a letter's or line's */
 u32 lt_key(int i, int h);                       /* a key's face, row i of h */
 u32 lt_litkey(int i, int h);
 u32 lt_ib(u32 c);                               /* a letter's on the top bar */
-u32 lt_hd(void);                                /* a header key's row 1: known by it, as HD_LIT in dark */
+u32 lt_hd(int y);                               /* a header box's second row (screen row y): known by it */
+/* Backgrounds whose ATT row and header stand open: no keys' faces, the page itself, a thin rule where two cells meet.  A choice of each background's */
+extern const volatile u32 lt_opens;             /* a bit per style, 0 DARK */
+#define OPEN (lt_opens >> LT->set & 1)
+u32 lt_ground_at(int y);                        /* the open ground in row y; never 0: that is "cleared" */
+void lt_open(u16 *fb, int y, int x, int w, int h);      /* that ground, the page to the pixel */
+void lt_soft_rules(u16 *fb, int lo, int hi);    /* the soft keys' lines, on a page as white as they are */
+void lt_rule(u16 *fb, int y, int x, int h);     /* the rule, one pixel wide */
 u32 lt_ofb(void);                               /* a segment that is off, on the bar */
 int lt_glow(void);                              /* a picked key is filled, its words white */
 int lt_ground(const u16 *fb);                   /* GR0? */
@@ -57,7 +64,7 @@ u32 lt_ofs(void);                               /* a segment that is off */
 u32 lt_bar(int y);                              /* the top bar's colour in row y; dark: its grey */
 static inline u32 lt_bg(u32 b, int y) { return b ? b : LIGHT ? LT->page(y + LT->dy) : 0; }       /* what a letter's edge is mixed with */
 u32 lt_rise(int i, int n);
-#define HD_LIT_L lt_hd()
+#define HD_LIT(y) lt_hd(y)
 #define LCODE __attribute__((section(".light.text"), noinline))
 #define LDATA __attribute__((section(".light.rodata")))
 #define LVAR  __attribute__((section(".light.data")))

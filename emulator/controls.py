@@ -57,8 +57,8 @@ def register(name, display, main=None):
     IMAGES[name] = (Path(display), Path(main) if main else IMAGES['sq9pd'][1])
 
 
-# A radio's first power-up comes up in the first look, MIDNIGHT.  Tests start from the plain set, the settings as they were before there
-# were looks (DARK, amber, white digits, RAINBOW, the needle): the screens they know.  first=True: the first power-up as it is
+# A radio's first power-up comes up in the first look, CLASSIC.  Tests start from the plain set, the settings as they were before there
+# were looks (DARK, amber, white digits, RAINBOW, the needle; CLASSIC is the same): the screens they know.  first=True: the first power-up as it is
 LOOK_AT, PLAIN = 0x5099, ((0x5098, 0), (0x5008, 0), (0x5007, 0), (0x4A9E, 0), (0x4AE2, 0), (0x4AA5, 0), (0x4B5D, 0), (0x4B5F, 2), (0x4E95, 0x80))
 
 
@@ -192,7 +192,7 @@ class Panel:
         self.func_tab(0); self.func_tap(0x96, after_ms=after_ms)
         if customize: self.tap(600, 400, after_ms=after_ms)
     def look_xy(self, k):
-        """The middle of CUSTOMIZE's cell k (0 FREQ ... 8 C4FM METER)."""
+        """The middle of CUSTOMIZE's cell k (0 FREQ ... 7 RING MEMORY)."""
         return 100 + 200 * (k % 3), 247 + 66 * (k // 3)
     def look_cell(self, fid, after_ms=600):
         """Function fid's cell on CUSTOMIZE tapped: open, and the FUNC knob's.  The four colours: then their dialog too, home and FUNC held."""

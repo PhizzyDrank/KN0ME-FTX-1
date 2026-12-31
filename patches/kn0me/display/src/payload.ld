@@ -6,9 +6,11 @@
  * Stock V5 neither references nor writes either span (checked in the emulator, boot to menus, TX and idle).
  * tools/redesign.py writes .more1 and .more2 as runs of their own; build_display_payload.py writes .payload and .spots. */
 /* Reached only from words and calls tools/redesign.py writes into Yaesu's code: kept past --gc-sections. */
+EXTERN(chaotic_frame_check)
+EXTERN(chaotic_wf_line chaotic_wf_block chaotic_wf_speed chaotic_speed_cap chaotic_speed_name chaotic_speed_keys)      /* speed.c */
 EXTERN(chaotic_sd_busy chaotic_sd_answer chaotic_sd_in chaotic_sd_out)      /* sd.c */
 EXTERN(chaotic_dial chaotic_tag_who chaotic_tag_what chaotic_dial_sprite chaotic_filt_tab)      /* neutral look */
-EXTERN(chaotic_key_text chaotic_frame_hook chaotic_func_list chaotic_banner chaotic_home_paint chaotic_func_clear chaotic_vfo_paint chaotic_boxes_all chaotic_box_one chaotic_filt_shape chaotic_shift_sq chaotic_rd_att_bg chaotic_rd_att_none chaotic_rd_mode_box chaotic_rd_mode_clear chaotic_rd_mode_text
+EXTERN(chaotic_rd_att_wipe chaotic_key_text chaotic_frame_hook chaotic_func_list chaotic_banner chaotic_home_paint chaotic_func_clear chaotic_vfo_paint chaotic_boxes_all chaotic_box_one chaotic_filt_shape chaotic_shift_sq chaotic_rd_att_bg chaotic_rd_att_none chaotic_rd_mode_box chaotic_rd_mode_clear chaotic_rd_mode_text
        chaotic_rd_filt_fill chaotic_rd_filt_frame chaotic_rd_mode_keys chaotic_rd_func_page chaotic_rd_func_value
        chaotic_rd_menu_text chaotic_rd_status_clear chaotic_rd_status_sprite chaotic_rd_m_row chaotic_rd_m_sel
        chaotic_rd_m_edit chaotic_rd_m_none chaotic_rd_m_cat chaotic_rd_m_frame chaotic_rd_kb_face chaotic_rd_m_key chaotic_rd_m_track
